@@ -120,7 +120,7 @@ function Header() {
     <nav className="topnav">
       <NavLink to="/">Leaderboard</NavLink>
     </nav>
-    <div className="top-actions"><span className="live-pill">{providerStatus ? providerStatus.configured ? "MetaApi configured" : "Integration unavailable" : "Checking integration"}</span><Link className="text-link" to="/admin">Admin console</Link><Link className="button button-primary small" to="/register">Register <Icon>arrow_forward</Icon></Link></div>
+    <div className="top-actions"><span className="live-pill">{providerStatus ? providerStatus.configured ? "MetaApi configured" : "Integration unavailable" : "Checking integration"}</span><Link className="button button-primary small" to="/register">Register <Icon>arrow_forward</Icon></Link></div>
   </header>;
 }
 
@@ -138,7 +138,7 @@ function App() {
 }
 
 function PortalHeader() {
-  return <header className="portal-header"><Link className="brand" to="/"><BrandLogo /></Link><nav className="portal-nav"><NavLink to="/dashboard">Overview</NavLink><a href="#accounts">Trading accounts</a><Link to="/#awards">Awards status</Link><NavLink to="/admin">Admin console</NavLink></nav><div className="top-actions"><span className="live-pill">Read-only account data</span><Link className="button button-light small" to="/">Public leaderboard</Link></div></header>;
+  return <header className="portal-header"><Link className="brand" to="/"><BrandLogo /></Link><nav className="portal-nav"><NavLink to="/dashboard">Overview</NavLink><a href="#accounts">Trading accounts</a></nav><div className="top-actions"><span className="live-pill">Read-only account data</span><Link className="button button-light small" to="/">Public leaderboard</Link></div></header>;
 }
 
 function useApi<T>(path: string) {
@@ -175,19 +175,21 @@ function Leaderboard() {
       <img className="ranking-hero-logo" src="/somtraders-logo.png" width={300} height={100} alt="SOMTRADERS Forex & Commodities" />
     </section>
     {error && <LoadError message={error} />}
-    <section className="filter-panel">
-      <div className="filter-main"><label className="searchbox"><Icon>search</Icon><input aria-label="Search traders" placeholder="Search trader, broker, or country..." value={query} onChange={(event) => setQuery(event.target.value)} /></label><select aria-label="Filter by country" value={region} onChange={(event) => setRegion(event.target.value)}><option value="all">All countries</option>{[...new Set((data?.traders ?? []).map((trader) => trader.country))].sort().map((country) => <option value={country.toLowerCase()} key={country}>{country}</option>)}</select></div>
-      <div className="tag-row"><span className="eyebrow">Eligibility</span><span className="chip active-chip">Verified Live/Real · {data?.total ?? "—"}</span></div>
-    </section>
-    <section className="leader-layout single-leader">
-      <div className="table-card">
-        <div className="table-heading"><div><h2 className="public-leaderboard-title">Public Leaderboard</h2><span className="status-tag">{data?.total ?? "—"} accounts</span></div><span className="sync-status">MetaApi data only</span></div>
-        <div className="table-scroll"><table className="leader-table"><thead><tr><th>Rank</th><th>Trader &amp; country</th><th>Broker / platform</th><th className="right">ROI</th><th className="right">Total PNL</th><th className="right">Observed Max DD</th><th className="right">Win rate</th><th className="right">Balance</th></tr></thead><tbody>
-          {rows.map((trader, index) => <tr key={trader.id}><td><span className="rank">{index + 1}</span></td><td><div className="person-cell"><span className="avatar">{trader.profilePicture ? <img src={trader.profilePicture} alt="" /> : trader.initials}</span><span><b>{trader.name}</b><small>{trader.country}</small></span></div></td><td><b>{trader.account}</b><small>{trader.platform} · Read-only</small></td><td className={`right ${trader.roi >= 0 ? "positive" : "negative"}`}>{trader.roi.toFixed(2)}%</td><td className="right">{trader.pnl == null ? "—" : `${trader.pnl.toLocaleString()} ${trader.currency ?? ""}`}</td><td className="right">{trader.drawdown == null ? "—" : `${trader.drawdown.toFixed(2)}%`}</td><td className="right">{trader.winRate == null ? "—" : `${trader.winRate.toFixed(2)}%`}</td><td className="right">{trader.balance == null ? "—" : `${trader.balance.toLocaleString()} ${trader.currency ?? ""}`}</td></tr>)}
-          {!rows.length && <tr><td className="empty-row" colSpan={8}>No Verified Real accounts are available yet. Only accounts confirmed by MetaApi qualify.</td></tr>}
-        </tbody></table></div>
-        <div className="table-footer"><span>Showing {rows.length} of {data?.total ?? "—"} Verified Real accounts</span></div>
-      </div>
+    <section className="leaderboard-section">
+      <section className="filter-panel">
+        <div className="filter-main"><label className="searchbox"><Icon>search</Icon><input aria-label="Search traders" placeholder="Search trader, broker, or country..." value={query} onChange={(event) => setQuery(event.target.value)} /></label><select aria-label="Filter by country" value={region} onChange={(event) => setRegion(event.target.value)}><option value="all">All countries</option>{[...new Set((data?.traders ?? []).map((trader) => trader.country))].sort().map((country) => <option value={country.toLowerCase()} key={country}>{country}</option>)}</select></div>
+        <div className="tag-row"><span className="eyebrow">Eligibility</span><span className="chip active-chip">Verified Live/Real · {data?.total ?? "—"}</span></div>
+      </section>
+      <section className="leader-layout single-leader">
+        <div className="table-card">
+          <div className="table-heading"><div><h2 className="public-leaderboard-title">Public Leaderboard</h2><span className="status-tag">{data?.total ?? "—"} accounts</span></div><span className="sync-status">MetaApi data only</span></div>
+          <div className="table-scroll"><table className="leader-table"><thead><tr><th>Rank</th><th>Trader &amp; country</th><th>Broker / platform</th><th className="right">ROI</th><th className="right">Total PNL</th><th className="right">Observed Max DD</th><th className="right">Win rate</th><th className="right">Balance</th></tr></thead><tbody>
+            {rows.map((trader, index) => <tr key={trader.id}><td><span className="rank">{index + 1}</span></td><td><div className="person-cell"><span className="avatar">{trader.profilePicture ? <img src={trader.profilePicture} alt="" /> : trader.initials}</span><span><b>{trader.name}</b><small>{trader.country}</small></span></div></td><td><b>{trader.account}</b><small>{trader.platform} · Read-only</small></td><td className={`right ${trader.roi >= 0 ? "positive" : "negative"}`}>{trader.roi.toFixed(2)}%</td><td className="right">{trader.pnl == null ? "—" : `${trader.pnl.toLocaleString()} ${trader.currency ?? ""}`}</td><td className="right">{trader.drawdown == null ? "—" : `${trader.drawdown.toFixed(2)}%`}</td><td className="right">{trader.winRate == null ? "—" : `${trader.winRate.toFixed(2)}%`}</td><td className="right">{trader.balance == null ? "—" : `${trader.balance.toLocaleString()} ${trader.currency ?? ""}`}</td></tr>)}
+            {!rows.length && <tr><td className="empty-row" colSpan={8}>No Verified Real accounts are available yet. Only accounts confirmed by MetaApi qualify.</td></tr>}
+          </tbody></table></div>
+          <div className="table-footer"><span>Showing {rows.length} of {data?.total ?? "—"} Verified Real accounts</span></div>
+        </div>
+      </section>
     </section>
     <section className="table-card demo-preview-card">
       <div className="table-heading"><div><h2 className="public-leaderboard-title">Sample profiles · Demo only</h2><span className="status-tag">Not ranked</span></div><span className="sync-status">Example data</span></div>
@@ -197,9 +199,7 @@ function Leaderboard() {
         ? <div className="table-scroll"><table className="leader-table"><thead><tr><th>Trader</th><th>Country</th><th>Platform</th><th>Account</th><th>Status</th></tr></thead><tbody>{demoData.entries.map((entry) => <tr key={entry.id}><td><b>{entry.name}</b><small>@{entry.username}</small></td><td>{entry.country}</td><td>{entry.platform}</td><td>{entry.account}</td><td><span className="demo-only-tag">DEMO ONLY</span></td></tr>)}</tbody></table></div>
         : <p className="notice">No sample profiles are available.</p>}
     </section>
-    <section className="trust-strip" id="method"><span className="trust-icon"><Icon>shield</Icon></span><div><h2>Read-only verification</h2><p>Only accounts confirmed by MetaApi as REAL are listed in the official ranking. Account screenshots and manual performance claims do not qualify.</p></div><div className="broker-list"><b>Provider integrations</b><b>MetaApi</b></div></section>
-    <section className="trust-strip" id="awards"><span className="trust-icon"><Icon>emoji_events</Icon></span><div><h2>Annual Global Trader Awards</h2><p>Only Verified Real accounts are eligible. Demo and unverified accounts are excluded; award scoring will remain unavailable until formal criteria are configured.</p></div></section>
-    <footer className="footer"><span>© 2026 SomaliTraders Rank</span><span>Provider-synchronized metrics · Not financial advice</span><Link to="/admin">Admin console</Link><Link to="/dashboard">Trader portal</Link></footer>
+    <footer className="footer"><span>© 2026 SomaliTraders Rank</span><span>Provider-synchronized metrics · Not financial advice</span><Link to="/dashboard">Trader portal</Link></footer>
   </main>;
 }
 
@@ -898,23 +898,37 @@ function AdminGate() {
 
 function AdminLogin() {
   const navigate = useNavigate();
+  const { data: setupStatus, error: setupStatusError } = useApi<{ registrationAvailable: boolean }>("/api/admin/setup-status");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [mode, setMode] = useState<"register" | "login">("register");
+  const registrationAvailable = setupStatus?.registrationAvailable === true;
+  const isRegistering = registrationAvailable && mode === "register";
 
-  async function submitLogin(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
-    setIsSubmitting(true);
     const formData = new FormData(event.currentTarget);
+    const username = formData.get("username");
+    const password = formData.get("password");
+    const confirmPassword = formData.get("confirmPassword");
+    if (isRegistering && password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
-      const response = await fetch("/api/admin/login", {
+      const response = await fetch(isRegistering ? "/api/admin/register" : "/api/admin/login", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: formData.get("username"), password: formData.get("password") })
+        body: JSON.stringify(isRegistering
+          ? { username, password, confirmPassword }
+          : { username, password })
       });
       const result = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(result.error ?? "Sign-in failed.");
+      if (!response.ok) throw new Error(result.error ?? (isRegistering ? "Registration failed." : "Sign-in failed."));
       navigate("/admin", { replace: true });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not reach the server. Please try again.");
@@ -923,16 +937,23 @@ function AdminLogin() {
     }
   }
 
+  if (!setupStatus && !setupStatusError) {
+    return <main className="portal-page"><p className="subtle">Checking administrator setup…</p></main>;
+  }
+
   return <main className="register-page admin-login-page">
     <section className="panel admin-login-panel">
-      <div className="form-section-title"><span><Icon>shield_lock</Icon></span><div><h1>Super Admin Login</h1><p>Sign in with your administrator username and password.</p></div></div>
-      <form className="admin-login-form" onSubmit={submitLogin}>
-        <label>Username<input name="username" autoComplete="username" required minLength={3} maxLength={32} /></label>
-        <label>Password<PasswordInput name="password" autoComplete="current-password" required maxLength={128} /></label>
+      <div className="form-section-title"><span><Icon>shield_lock</Icon></span><div><h1>{isRegistering ? "Create Super Admin" : "Super Admin Login"}</h1><p>{isRegistering ? "Create the first administrator account." : "Sign in with your administrator username and password."}</p></div></div>
+      <form className="admin-login-form" onSubmit={submit}>
+        {setupStatusError && <p className="form-error" role="alert">Could not check administrator setup: {setupStatusError}</p>}
+        <label>Username<input name="username" autoComplete="username" required minLength={3} maxLength={32} pattern="[a-zA-Z0-9._-]+" /></label>
+        <label>Password<PasswordInput name="password" autoComplete={isRegistering ? "new-password" : "current-password"} required minLength={isRegistering ? 12 : 1} maxLength={128} /></label>
+        {isRegistering && <label>Confirm password<PasswordInput name="confirmPassword" autoComplete="new-password" required minLength={12} maxLength={128} /></label>}
         {error && <p className="form-error" role="alert">{error}</p>}
-        <button className="button button-primary" type="submit" disabled={isSubmitting}>{isSubmitting ? "Signing in…" : "Sign in"} <Icon>arrow_forward</Icon></button>
+        <button className="button button-primary" type="submit" disabled={isSubmitting || Boolean(setupStatusError)}>{isSubmitting ? isRegistering ? "Creating account…" : "Signing in…" : isRegistering ? "Create administrator" : "Sign in"} <Icon>arrow_forward</Icon></button>
       </form>
-      <p className="admin-login-note">Administrator accounts are provisioned privately by the project owner. Public registration cannot create admin access.</p>
+      {registrationAvailable && <button className="text-link admin-mode-toggle" type="button" disabled={isSubmitting} onClick={() => { setMode((current) => current === "register" ? "login" : "register"); setError(""); }}>{isRegistering ? "Already have an account? Sign in" : "Create the first admin account"}</button>}
+      <p className="admin-login-note">First-admin registration is available only while no administrator exists. Passwords must be at least 12 characters. In production, configure an administrator through the backend environment.</p>
       <Link className="text-link" to="/">← Return to public leaderboard</Link>
     </section>
   </main>;

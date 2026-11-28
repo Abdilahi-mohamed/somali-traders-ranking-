@@ -2,7 +2,7 @@ import rateLimit from "express-rate-limit";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
-import { getAdminFromAccessToken, InvalidAdminCredentialsError, loginAdmin, adminLoginSchema, provisionInitialAdmin } from "./adminAuth.js";
+import { getAdminFromAccessToken, InvalidAdminCredentialsError, loginAdmin, adminLoginSchema, adminRegistrationSchema, AdminRegistrationUnavailableError, DuplicateAdminUsernameError, isAdminRegistrationAvailable, provisionInitialAdmin, registerInitialAdmin } from "./adminAuth.js";
 import { getAdminOverview, setLeaderboardBan } from "./adminOverview.js";
 import { deleteDemoLeaderboardEntry, listDemoLeaderboardEntries } from "./demoLeaderboard.js";
 import { AuthConfigurationError, validateAuthConfiguration } from "./authTokens.js";
@@ -41,6 +41,16 @@ const adminLoginLimiter = rateLimit({
   legacyHeaders: false,
   handler: (_request, response) => {
     response.status(429).json({ error: "Too many sign-in attempts. Try again in 15 minutes." });
+  }
+});
+
+const adminRegistrationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 3,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  handler: (_request, response) => {
+    response.status(429).json({ error: "Too many administrator registration attempts. Try again in 15 minutes." });
   }
 });
 
@@ -201,6 +211,39 @@ app.post("/api/admin/login", adminLoginLimiter, (request, response, next) => {
 
 app.get("/api/admin/session", requireAdmin, (_request, response) => {
   response.json({ user: response.locals.adminUser });
+});
+
+app.get("/api/admin/setup-status", (_request, response, next) => {
+  void isAdminRegistrationAvailable()
+    .then((registrationAvailable) => response.json({ registrationAvailable }))
+    .catch(next);
+});
+
+app.post("/api/admin/register", adminRegistrationLimiter, (request, response, next) => {
+  const parsed = adminRegistrationSchema.safeParse(request.body);
+  if (!parsed.success) {
+    response.status(400).json({ error: "Enter a valid username and matching passwords of at least 12 characters." });
+    return;
+  }
+
+  void registerInitialAdmin(parsed.data).then(({ accessToken, expiresIn, user }) => {
+    response.cookie(adminCookieName, accessToken, { ...adminCookieOptions, maxAge: expiresIn * 1000 });
+    response.status(201).json({ user });
+  }).catch((error: unknown) => {
+    if (error instanceof AdminRegistrationUnavailableError) {
+      response.status(409).json({ error: error.message });
+      return;
+    }
+    if (error instanceof DuplicateAdminUsernameError) {
+      response.status(409).json({ error: error.message });
+      return;
+    }
+    if (error instanceof MongoConfigurationError || error instanceof AuthConfigurationError) {
+      response.status(503).json({ error: error.message });
+      return;
+    }
+    next(error);
+  });
 });
 
 app.post("/api/admin/logout", (_request, response) => {

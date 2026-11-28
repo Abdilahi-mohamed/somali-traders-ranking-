@@ -73,9 +73,10 @@ export interface TradingAccountDocument {
 export interface AdminUserDocument {
   user_id: string;
   username: string;
-  email: string;
+  email?: string;
   password_hash: string;
   created_at: string;
+  setup_owner?: string;
 }
 
 export interface LeaderboardDemoEntryDocument {
@@ -469,13 +470,15 @@ export async function getMongoCollections(): Promise<MongoCollections> {
     const adminUserSchema = new mongoose.Schema<AdminUserDocument>({
       user_id: { type: String, required: true },
       username: { type: String, required: true },
-      email: { type: String, required: true },
+      email: String,
       password_hash: { type: String, required: true },
-      created_at: { type: String, required: true }
+      created_at: { type: String, required: true },
+      setup_owner: String
     }, schemaOptions);
     adminUserSchema.index({ user_id: 1 }, { unique: true });
     adminUserSchema.index({ username: 1 }, { unique: true, collation: { locale: "en", strength: 2 } });
     adminUserSchema.index({ email: 1 }, { unique: true, collation: { locale: "en", strength: 2 } });
+    adminUserSchema.index({ setup_owner: 1 }, { unique: true, partialFilterExpression: { setup_owner: { $exists: true } } });
 
     const leaderboardDemoEntrySchema = new mongoose.Schema<LeaderboardDemoEntryDocument>({
       id: { type: String, required: true },
