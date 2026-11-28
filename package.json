@@ -6,7 +6,8 @@
     "frontend"
   ],
   "scripts": {
-    "dev": "concurrently --kill-others --names backend,frontend --prefix-colors blue,green \"npm run dev --workspace=somali-traders-backend\" \"npm run dev --workspace=somali-traders-frontend\""
+    "dev": "concurrently --kill-others --names backend,frontend --prefix-colors blue,green \"npm run dev --workspace=somali-traders-backend\" \"npm run dev --workspace=somali-traders-frontend\"",
+    "build": "npm run build --workspace=somali-traders-backend && npm run build --workspace=somali-traders-frontend"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

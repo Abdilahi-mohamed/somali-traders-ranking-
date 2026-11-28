@@ -1,12 +1,26 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { evaluateAccountVerification, type ProviderAccountType, type VerificationStatus } from "./accountVerification.js";
 import { isMetaApiConfigured } from "./config.js";
 import { MetaApiRequestError, assertMetaApiAccountConnected, deployMetaApiAccount, provisionMetaApiAccount, removeMetaApiAccount, retrieveMetaApiAccountInformation, retrieveMetaApiDeals, retrieveMetaApiPositions, updateMetaApiCredentials, waitForMetaApiAccount, type MetaApiDeal, type MetaApiPosition } from "./metaApi.js";
-import { getMongoCollections } from "./mongo.js";
+import { getMongoCollections, isDuplicateKeyError, type TradingAccountDocument } from "./mongo.js";
+import { encryptTradingCredential } from "./tradingCredentials.js";
 
 const connectionInputSchema = z.object({
   investorPassword: z.string().min(1).max(256)
 }).strict();
+
+export const tradingAccountSetupSchema = z.object({
+  type: z.literal("forex"),
+  platform: z.enum(["MT4", "MT5"]),
+  brokerName: z.string().trim().min(2).max(80),
+  server: z.string().trim().min(2).max(120),
+  accountNumber: z.string().trim().regex(/^\d{4,20}$/),
+  investorPassword: z.string().max(256).optional().transform((value) => value === "" ? undefined : value),
+  showBalance: z.boolean()
+}).strict();
+
+export type TradingAccountSetup = z.infer<typeof tradingAccountSetupSchema>;
 
 export type TradingAccount = Awaited<ReturnType<typeof getOwnedTradingAccount>>;
 const connectionStatuses = ["not_connected", "connecting", "connected", "verified_real", "demo_account", "contest_account", "pending_verification", "connection_failed", "integration_not_configured", "disconnected"] as const;
@@ -44,6 +58,91 @@ export async function getOwnedTradingAccount(traderId: string, accountId: string
   return collections.trading_accounts.findOne({ id: accountId, trader_id: traderId });
 }
 
+export function createTradingAccountDocument(traderId: string, input: TradingAccountSetup, accountId = randomUUID()) {
+  const { investorPassword, ...accountFields } = input;
+  const now = new Date().toISOString();
+  return {
+    id: accountId,
+    trader_id: traderId,
+    account_type: "forex",
+    account_category: null,
+    prop_firm: null,
+    platform: accountFields.platform,
+    broker_name: accountFields.brokerName,
+    server_name: accountFields.server,
+    account_number: accountFields.accountNumber,
+    account_currency: null,
+    verification_status: "pending_verification",
+    verified_account_type: null,
+    last_synced_at: null,
+    connection_status: "not_connected",
+    metaapi_account_id: null,
+    ownership_verified: null,
+    initial_balance: null,
+    balance: null,
+    equity: null,
+    free_margin: null,
+    used_margin: null,
+    leverage: null,
+    total_pnl: null,
+    daily_pnl: null,
+    weekly_pnl: null,
+    monthly_pnl: null,
+    yearly_pnl: null,
+    total_trades: null,
+    winning_trades: null,
+    losing_trades: null,
+    win_rate: null,
+    profit_factor: null,
+    roi: null,
+    maximum_drawdown: null,
+    first_connected_at: null,
+    last_successful_sync_at: null,
+    last_sync_error: null,
+    exchange_name: null,
+    account_label: null,
+    show_balance: accountFields.showBalance,
+    encrypted_investor_password: investorPassword && isMetaApiConfigured()
+      ? encryptTradingCredential(investorPassword)
+      : null,
+    created_at: now
+  };
+}
+
+export async function addOwnedTradingAccount(traderId: string, value: unknown) {
+  const parsed = tradingAccountSetupSchema.safeParse(value);
+  if (!parsed.success) {
+    return { ok: false as const, statusCode: 400, error: "Check the MT4/MT5 account details." };
+  }
+
+  const { investorPassword } = parsed.data;
+  const account = createTradingAccountDocument(traderId, parsed.data);
+  const accountId = account.id;
+  const collections = await getMongoCollections();
+  try {
+    await collections.trading_accounts.insertOne(account);
+  } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      return { ok: false as const, statusCode: 409, error: "This MT4/MT5 account has already been registered." };
+    }
+    throw error;
+  }
+
+  let connectionStatus: ConnectionStatus;
+  if (investorPassword && isMetaApiConfigured()) {
+    connectionStatus = "connecting";
+    await updateOwnedAccount(traderId, accountId, { connection_status: connectionStatus });
+    startTradingAccountConnection(traderId, accountId, investorPassword);
+  } else if (investorPassword) {
+    connectionStatus = "integration_not_configured";
+    await updateOwnedAccount(traderId, accountId, { connection_status: connectionStatus });
+  } else {
+    connectionStatus = isMetaApiConfigured() ? "not_connected" : "integration_not_configured";
+  }
+
+  return { ok: true as const, statusCode: 201, accountId, status: connectionStatus };
+}
+
 async function updateOwnedAccount(traderId: string, accountId: string, values: {
   connection_status?: ConnectionStatus;
   verification_status?: "connected" | "verified_real" | "demo_account" | "contest_account" | "pending_verification" | "connection_failed" | "disconnected";
@@ -68,12 +167,14 @@ async function updateOwnedAccount(traderId: string, accountId: string, values: {
   winning_trades?: number | null;
   losing_trades?: number | null;
   win_rate?: number | null;
+  profit_factor?: number | null;
   roi?: number | null;
   maximum_drawdown?: number | null;
   first_connected_at?: string | null;
   last_successful_sync_at?: string | null;
   last_synced_at?: string | null;
   last_sync_error?: string | null;
+  encrypted_investor_password?: ReturnType<typeof encryptTradingCredential> | null;
 }) {
   const collections = await getMongoCollections();
   const persistedValues = { ...values };
@@ -124,6 +225,7 @@ async function clearRankingData(traderId: string, accountId: string, values: {
     winning_trades: null,
     losing_trades: null,
     win_rate: null,
+    profit_factor: null,
     roi: null,
     maximum_drawdown: null
   });
@@ -138,15 +240,24 @@ export function startTradingAccountConnection(traderId: string, accountId: strin
   void connectAndSynchronize(traderId, accountId, investorPassword)
     .catch(async (error: unknown) => {
       const code = error instanceof MetaApiRequestError ? error.providerCode : "connection_failed";
+      const status = code === "history_synchronizing" || code === "account_disconnected"
+        ? "pending_verification"
+        : "connection_failed";
       console.error("MetaApi connection failed.", { accountId, code });
       try {
         await clearRankingData(traderId, accountId, {
-          connection_status: "pending_verification",
+          connection_status: status,
           verified_account_type: null,
           ownership_verified: null,
           last_sync_error: code
         });
-        await recordVerificationDecision(traderId, accountId, "UNKNOWN", "pending_verification", code);
+        await recordVerificationDecision(
+          traderId,
+          accountId,
+          "UNKNOWN",
+          status === "pending_verification" ? "pending_verification" : "connection_failed",
+          code
+        );
       } catch {
         console.error("Could not save MetaApi connection verification status.", { accountId });
       }
@@ -230,32 +341,40 @@ async function verifyAccountOwner(traderId: string, providerName: string | null 
 }
 
 function netDealPnl(deal: MetaApiDeal) {
-  return (deal.profit ?? 0) + (deal.commission ?? 0) + (deal.swap ?? 0) + (deal.fee ?? 0);
+  if (deal.profit == null || deal.commission == null || deal.swap == null || deal.fee == null) return null;
+  return deal.profit + deal.commission + deal.swap + deal.fee;
 }
 
 function dealDate(deal: MetaApiDeal) {
   return deal.time instanceof Date ? deal.time : new Date(deal.time);
 }
 
-function closedTradeMetrics(deals: MetaApiDeal[]) {
+export function closedTradeMetrics(deals: MetaApiDeal[]) {
   const tradeDeals = deals.filter((deal) => deal.type === "DEAL_TYPE_BUY" || deal.type === "DEAL_TYPE_SELL");
-  const groups = new Map<string, { pnl: number; closed: boolean }>();
+  const groups = new Map<string, { pnl: number | null; closed: boolean }>();
   for (const [index, deal] of tradeDeals.entries()) {
     const positionId = deal.positionId == null ? `deal:${deal.id}:${index}` : String(deal.positionId);
     const item = groups.get(positionId) ?? { pnl: 0, closed: false };
-    item.pnl += netDealPnl(deal);
+    const dealPnl = netDealPnl(deal);
+    item.pnl = item.pnl === null || dealPnl === null ? null : item.pnl + dealPnl;
     item.closed ||= ["DEAL_ENTRY_OUT", "DEAL_ENTRY_INOUT", "DEAL_ENTRY_OUT_BY"].includes(deal.entryType ?? "");
     groups.set(positionId, item);
   }
   const closed = [...groups.values()].filter((item) => item.closed);
-  const winning = closed.filter((item) => item.pnl > 0).length;
-  const losing = closed.filter((item) => item.pnl < 0).length;
+  const knownClosed = closed.filter((item): item is { pnl: number; closed: boolean } => item.pnl !== null);
+  const winning = knownClosed.filter((item) => item.pnl > 0).length;
+  const losing = knownClosed.filter((item) => item.pnl < 0).length;
+  const grossProfit = knownClosed.reduce((sum, item) => sum + Math.max(0, item.pnl), 0);
+  const grossLoss = knownClosed.reduce((sum, item) => sum + Math.abs(Math.min(0, item.pnl)), 0);
   return {
     totalTrades: closed.length,
     winningTrades: winning,
     losingTrades: losing,
-    winRate: closed.length ? (winning / closed.length) * 100 : null,
-    totalPnl: closed.reduce((sum, item) => sum + item.pnl, 0)
+    winRate: closed.length && knownClosed.length === closed.length ? (winning / closed.length) * 100 : null,
+    profitFactor: closed.length && knownClosed.length === closed.length && grossLoss > 0 ? grossProfit / grossLoss : null,
+    totalPnl: closed.length && knownClosed.length === closed.length
+      ? closed.reduce((sum, item) => sum + (item.pnl ?? 0), 0)
+      : null
   };
 }
 
@@ -292,13 +411,15 @@ async function retrieveCompleteHistory(metaApiAccountId: string, start: Date, en
 }
 
 function periodPnl(deals: MetaApiDeal[], start: Date) {
-  return deals
+  const relevantDeals = deals
     .filter((deal) => {
       const isTrade = deal.type === "DEAL_TYPE_BUY" || deal.type === "DEAL_TYPE_SELL";
       const isClose = ["DEAL_ENTRY_OUT", "DEAL_ENTRY_INOUT", "DEAL_ENTRY_OUT_BY"].includes(deal.entryType ?? "");
       return isTrade && isClose && dealDate(deal) >= start;
-    })
-    .reduce((sum, deal) => sum + netDealPnl(deal), 0);
+    });
+  const values = relevantDeals.map(netDealPnl);
+  if (values.some((value) => value === null)) return null;
+  return values.filter((value): value is number => value !== null).reduce((sum, value) => sum + value, 0);
 }
 
 function periods(now: Date) {
@@ -325,10 +446,10 @@ async function saveDeals(accountId: string, deals: MetaApiDeal[]) {
     symbol: deal.symbol ?? null,
     volume: deal.volume ?? null,
     price: deal.price ?? null,
-    profit: deal.profit ?? 0,
-    commission: deal.commission ?? 0,
-    swap: deal.swap ?? 0,
-    fee: deal.fee ?? 0
+    profit: deal.profit ?? null,
+    commission: deal.commission ?? null,
+    swap: deal.swap ?? null,
+    fee: deal.fee ?? null
   }));
   for (let offset = 0; offset < rows.length; offset += 500) {
     await history.bulkWrite(rows.slice(offset, offset + 500).map((row) => ({
@@ -392,7 +513,7 @@ async function getAllStoredDeals(accountId: string): Promise<MetaApiDeal[]> {
   throw new MetaApiRequestError(413, "history_limit_exceeded");
 }
 
-async function synchronizeAccountData(traderId: string, accountId: string, metaApiAccountId: string, existingAccount?: TradingAccount) {
+async function synchronizeAccountData(traderId: string, accountId: string, metaApiAccountId: string, existingAccount?: Partial<TradingAccountDocument>) {
   await assertMetaApiAccountConnected(metaApiAccountId);
   const info = await retrieveMetaApiAccountInformation(metaApiAccountId);
   const ownershipVerified = await verifyAccountOwner(traderId, info.name);
@@ -417,7 +538,10 @@ async function synchronizeAccountData(traderId: string, accountId: string, metaA
       decision.reason === "account_ownership_unconfirmed"
     ) {
       await removeMetaApiAccountIfPresent(metaApiAccountId);
-      await updateOwnedAccount(traderId, accountId, { metaapi_account_id: null });
+      await updateOwnedAccount(traderId, accountId, {
+        metaapi_account_id: null,
+        encrypted_investor_password: null
+      });
     }
     return { investorMode: info.investorMode, accountType: decision.accountType };
   }
@@ -461,6 +585,7 @@ async function synchronizeAccountData(traderId: string, accountId: string, metaA
     winning_trades: metrics.winningTrades,
     losing_trades: metrics.losingTrades,
     win_rate: metrics.winRate,
+    profit_factor: metrics.profitFactor,
     roi,
     maximum_drawdown: await snapshotDrawdown(accountId, info.equity ?? null),
     first_connected_at: firstConnectedAt,
@@ -489,6 +614,7 @@ async function synchronizeAccountData(traderId: string, accountId: string, metaA
     winning_trades: values.winning_trades,
     losing_trades: values.losing_trades,
     win_rate: values.win_rate,
+    profit_factor: values.profit_factor,
     roi: values.roi,
     maximum_drawdown: values.maximum_drawdown
   });
@@ -511,7 +637,11 @@ export async function connectOwnedTradingAccount(traderId: string, accountId: st
   const key = `${traderId}:${accountId}`;
   backgroundConnections.add(key);
   try {
-    await updateOwnedAccount(traderId, accountId, { connection_status: "connecting", last_sync_error: null });
+    await updateOwnedAccount(traderId, accountId, {
+      connection_status: "connecting",
+      last_sync_error: null,
+      encrypted_investor_password: encryptTradingCredential(parsed.data.investorPassword)
+    });
   } catch (error) {
     backgroundConnections.delete(key);
     throw error;
@@ -581,12 +711,15 @@ export async function disconnectOwnedTradingAccount(traderId: string, accountId:
   if (account.metaapi_account_id) {
     await removeMetaApiAccountIfPresent(account.metaapi_account_id);
   }
-  await updateOwnedAccount(traderId, accountId, {
+  await clearRankingData(traderId, accountId, {
     connection_status: "disconnected",
-    metaapi_account_id: null,
     verified_account_type: null,
     ownership_verified: null,
     last_sync_error: null
+  });
+  await updateOwnedAccount(traderId, accountId, {
+    metaapi_account_id: null,
+    encrypted_investor_password: null
   });
   const positions = (await getMongoCollections()).trading_open_positions;
   await positions.deleteMany({ account_id: accountId });
@@ -610,9 +743,12 @@ export async function listOwnedTradingAccounts(traderId: string) {
       balance: 1,
       equity: 1,
       total_pnl: 1,
+      total_trades: 1,
       roi: 1,
       win_rate: 1,
+      profit_factor: 1,
       maximum_drawdown: 1,
+      show_balance: 1,
       last_successful_sync_at: 1,
       last_sync_error: 1,
       metaapi_account_id: 1
@@ -621,9 +757,44 @@ export async function listOwnedTradingAccounts(traderId: string) {
   return accounts.map(({ metaapi_account_id, last_sync_error, ...account }) => ({
     ...account,
     has_connection: Boolean(metaapi_account_id),
+    show_balance: account.show_balance === true,
     connection_message: last_sync_error ? connectionMessage(last_sync_error) : null,
     account_number: account.account_number ? `••••${account.account_number.slice(-4)}` : null
   }));
+}
+
+export async function setOwnedAccountBalanceVisibility(traderId: string, accountId: string, showBalance: boolean) {
+  const result = await (await getMongoCollections()).trading_accounts.updateOne(
+    { id: accountId, trader_id: traderId },
+    { $set: { show_balance: showBalance } }
+  );
+  return result.matchedCount > 0;
+}
+
+export async function listOwnedTradingHistory(traderId: string, accountId: string) {
+  const account = await getOwnedTradingAccount(traderId, accountId);
+  if (!account) return null;
+  if (
+    account.connection_status !== "verified_real" ||
+    account.verified_account_type !== "REAL" ||
+    account.ownership_verified !== true
+  ) return [];
+  return (await getMongoCollections()).trading_history.find({ account_id: accountId })
+    .project({
+      _id: 0,
+      deal_time: 1,
+      deal_type: 1,
+      entry_type: 1,
+      symbol: 1,
+      volume: 1,
+      profit: 1,
+      commission: 1,
+      swap: 1,
+      fee: 1
+    })
+    .sort({ deal_time: -1 })
+    .limit(100)
+    .toArray();
 }
 
 function connectionMessage(errorCode: string) {

@@ -5,17 +5,17 @@ const pendingStatuses = ["not_connected", "connecting", "connected", "pending_ve
 
 function accountStatus(connectionStatus: string) {
   switch (connectionStatus) {
-    case "not_connected": return "Not Connected";
-    case "connecting": return "Connecting";
+    case "not_connected": return "Disconnected";
+    case "connecting": return "Verifying";
     case "connected": return "Connected";
-    case "verified_real": return "Verified Real";
-    case "demo_account": return "Demo Account — Rejected";
-    case "contest_account": return "Contest Account — Rejected";
-    case "pending_verification": return "Pending Verification";
+    case "verified_real": return "Verified";
+    case "demo_account":
+    case "contest_account": return "Rejected";
+    case "pending_verification": return "Verifying";
     case "connection_failed": return "Connection Failed";
-    case "integration_not_configured": return "Integration Not Configured";
+    case "integration_not_configured": return "Connection Unavailable";
     case "disconnected": return "Disconnected";
-    default: return "Pending Verification";
+    default: return "Verifying";
   }
 }
 
@@ -23,12 +23,28 @@ export async function getAdminOverview() {
   const collections = await getMongoCollections();
   const [registeredTraders, rows] = await Promise.all([
     collections.trader_profiles.countDocuments(),
-    collections.trading_accounts.find().toArray()
+    collections.trading_accounts.find().project({
+      id: 1,
+      trader_id: 1,
+      account_type: 1,
+      connection_status: 1,
+      verified_account_type: 1,
+      ownership_verified: 1,
+      metaapi_account_id: 1,
+      last_successful_sync_at: 1,
+      broker_name: 1,
+      server_name: 1,
+      platform: 1,
+      account_number: 1,
+      roi: 1,
+      maximum_drawdown: 1,
+      last_sync_error: 1
+    }).toArray()
   ]);
   const traderIds = [...new Set(rows.map((account) => account.trader_id))];
   const profiles = traderIds.length
     ? await collections.trader_profiles.find({ user_id: { $in: traderIds } })
-      .project({ user_id: 1, full_name: 1, trading_alias: 1, email: 1, region: 1 })
+      .project({ user_id: 1, full_name: 1, trading_alias: 1, email: 1, country: 1, region: 1 })
       .toArray()
     : [];
   const profilesById = new Map(profiles.map((profile) => [profile.user_id, profile]));
@@ -55,7 +71,7 @@ export async function getAdminOverview() {
       const profile = profilesById.get(account.trader_id);
       return {
         name: profile?.trading_alias || profile?.full_name || "Trader",
-        city: profile?.region ?? "—",
+        country: profile?.country ?? profile?.region ?? "—",
         email: profile?.email ?? "—",
         broker: [account.broker_name, account.server_name].filter(Boolean).join(" · ") || account.platform || "—",
         id: account.account_number ? `••••${account.account_number.slice(-4)}` : account.id,
