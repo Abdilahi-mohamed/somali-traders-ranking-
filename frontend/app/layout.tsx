@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "../src/styles.css";
 import "../src/register.css";
+import "../src/brand.css";
 
 export const metadata: Metadata = {
   title: "SomaliTraders Rank",
   description: "Verified Trading Leaderboard",
+  icons: { icon: "/somtraders-logo.png" },
 };
 
 export default function RootLayout({

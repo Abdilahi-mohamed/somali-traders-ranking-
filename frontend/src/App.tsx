@@ -58,6 +58,10 @@ function Icon({ children }: { children: string }) {
   return <span className="material-symbols-outlined icon" aria-hidden="true">{children}</span>;
 }
 
+function BrandLogo() {
+  return <span className="brand-logo"><img src="/somtraders-logo.png" width={300} height={100} alt="SOMTRADERS Forex & Commodities" /></span>;
+}
+
 function connectionStatusLabel(status: string) {
   if (status === "connecting" || status === "pending_verification") return "Verifying";
   if (status === "connected") return "Connected";
@@ -103,7 +107,7 @@ function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type"
 function Header() {
   const { data: providerStatus } = useApi<{ configured: boolean }>("/api/metaapi/status");
   return <header className="topbar">
-    <Link className="brand" to="/"><span className="brand-mark">ST</span><span>SomaliTraders<span className="green">Rank</span></span></Link>
+    <Link className="brand" to="/"><BrandLogo /></Link>
     <nav className="topnav">
       <NavLink to="/">Leaderboard</NavLink><a href="#awards">Annual Awards</a><a href="#method">How Verification Works</a>
     </nav>
@@ -125,7 +129,7 @@ function App() {
 }
 
 function PortalHeader() {
-  return <header className="portal-header"><Link className="brand" to="/"><span className="brand-mark">ST</span><span>Trader<span className="green">Hub</span></span></Link><nav className="portal-nav"><NavLink to="/dashboard">Overview</NavLink><a href="#accounts">Trading accounts</a><Link to="/#awards">Awards status</Link><NavLink to="/admin">Admin console</NavLink></nav><div className="top-actions"><span className="live-pill">Read-only account data</span><Link className="button button-light small" to="/">Public leaderboard</Link></div></header>;
+  return <header className="portal-header"><Link className="brand" to="/"><BrandLogo /></Link><nav className="portal-nav"><NavLink to="/dashboard">Overview</NavLink><a href="#accounts">Trading accounts</a><Link to="/#awards">Awards status</Link><NavLink to="/admin">Admin console</NavLink></nav><div className="top-actions"><span className="live-pill">Read-only account data</span><Link className="button button-light small" to="/">Public leaderboard</Link></div></header>;
 }
 
 function useApi<T>(path: string) {
