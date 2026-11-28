@@ -3,21 +3,25 @@ import { createSessionToken, readSessionToken, verifyPassword } from "./authToke
 import { getMongoCollections } from "./mongo.js";
 
 export const traderLoginSchema = z.object({
-  email: z.string().trim().email().max(254),
+  identity: z.string().trim().min(3).max(254).refine(
+    (value) => value.includes("@") ? z.string().email().safeParse(value).success : /^[a-zA-Z0-9._-]{3,32}$/.test(value),
+    "Enter a valid email address or username."
+  ),
   password: z.string().min(1).max(128)
 }).strict();
 
 export class InvalidTraderCredentialsError extends Error {
   constructor() {
-    super("Invalid email or password.");
+    super("Invalid email, username, or password.");
     this.name = "InvalidTraderCredentialsError";
   }
 }
 
-export async function loginTrader(email: string, password: string) {
+export async function loginTrader(identity: string, password: string) {
   const profiles = (await getMongoCollections()).trader_profiles;
+  const normalizedIdentity = identity.toLowerCase();
   const trader = await profiles.findOne(
-    { email: email.toLowerCase() },
+    normalizedIdentity.includes("@") ? { email: normalizedIdentity } : { username: normalizedIdentity },
     { collation: { locale: "en", strength: 2 } }
   );
   if (!trader || !await verifyPassword(password, trader.password_hash)) throw new InvalidTraderCredentialsError();

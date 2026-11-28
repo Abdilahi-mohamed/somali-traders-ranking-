@@ -1,20 +1,24 @@
-import { useEffect, useState, type FormEvent, type InputHTMLAttributes } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent, type InputHTMLAttributes } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import type { Trader } from "./types";
-import "./register.css";
 
 type RegistrationProfile = {
   fullName: string;
-  alias: string;
+  username: string;
   email: string;
   phone: string;
-  region: string;
-  social: string;
+  country: string;
+  profilePicture: string;
 };
 
-type RegistrationAccount =
-  | { type: "forex"; platform: "MT4" | "MT5"; brokerName: string; server: string; accountNumber: string; currency: string; showBalance: boolean }
-  | { type: "crypto"; exchange: "Binance" | "Bybit" | "OKX" | "Other"; accountLabel: string; showBalance: boolean };
+type RegistrationAccount = {
+  type: "forex";
+  platform: "MT4" | "MT5";
+  brokerName: string;
+  server: string;
+  accountNumber: string;
+  showBalance: boolean;
+};
 
 const api = async <T,>(path: string): Promise<T> => {
   const response = await fetch(path, { credentials: "include" });
@@ -26,8 +30,34 @@ function Icon({ children }: { children: string }) {
   return <span className="material-symbols-outlined icon" aria-hidden="true">{children}</span>;
 }
 
+function connectionStatusLabel(status: string) {
+  if (status === "connecting" || status === "pending_verification") return "Verifying";
+  if (status === "connected") return "Connected";
+  if (status === "verified_real") return "Verified";
+  if (status === "demo_account" || status === "contest_account") return "Rejected";
+  if (status === "connection_failed") return "Connection Failed";
+  if (status === "disconnected" || status === "not_connected") return "Disconnected";
+  if (status === "integration_not_configured") return "Connection Unavailable";
+  return "Verifying";
+}
+
+function readProfilePicture(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Could not read the selected profile picture."));
+    };
+    reader.onerror = () => reject(new Error("Could not read the selected profile picture."));
+    reader.readAsDataURL(file);
+  });
+}
+
 function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
   const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if ("value" in props && !props.value) setVisible(false);
+  }, [props.value]);
   return <span className="password-input">
     <input {...props} type={visible ? "text" : "password"} />
     <button
@@ -95,8 +125,8 @@ function Leaderboard() {
   const { data, error } = useApi<{ traders: Trader[]; total: number }>("/api/leaderboard");
   const [query, setQuery] = useState("");
   const [region, setRegion] = useState("all");
-  const rows = (data?.traders ?? []).filter((trader) => `${trader.name} ${trader.city} ${trader.account} ${trader.platform}`.toLowerCase().includes(query.toLowerCase()))
-    .filter((trader) => region === "all" || trader.city.toLowerCase() === region.toLowerCase());
+  const rows = (data?.traders ?? []).filter((trader) => `${trader.name} ${trader.country} ${trader.account} ${trader.platform}`.toLowerCase().includes(query.toLowerCase()))
+    .filter((trader) => region === "all" || trader.country.toLowerCase() === region.toLowerCase());
   return <main className="public-page">
     <section className="ranking-intro">
       <div><p className="eyebrow">Somalia &amp; global diaspora</p><h1>Somali Trader Rankings</h1><p>Only independently verified Live/Real accounts are ranked by provider-synchronized ROI.</p></div>
@@ -104,14 +134,14 @@ function Leaderboard() {
     </section>
     {error && <LoadError message={error} />}
     <section className="filter-panel">
-      <div className="filter-main"><label className="searchbox"><Icon>search</Icon><input aria-label="Search traders" placeholder="Search trader, broker, or city..." value={query} onChange={(event) => setQuery(event.target.value)} /></label><select aria-label="Filter by region" value={region} onChange={(event) => setRegion(event.target.value)}><option value="all">All regions</option><option value="boorama">Boorama</option><option value="hargeysa">Hargeysa</option><option value="muqdisho">Muqdisho</option><option value="garoowe">Garoowe</option><option value="qurbaha / diaspora">Qurbaha / Diaspora</option></select></div>
+      <div className="filter-main"><label className="searchbox"><Icon>search</Icon><input aria-label="Search traders" placeholder="Search trader, broker, or country..." value={query} onChange={(event) => setQuery(event.target.value)} /></label><select aria-label="Filter by country" value={region} onChange={(event) => setRegion(event.target.value)}><option value="all">All countries</option>{[...new Set((data?.traders ?? []).map((trader) => trader.country))].sort().map((country) => <option value={country.toLowerCase()} key={country}>{country}</option>)}</select></div>
       <div className="tag-row"><span className="eyebrow">Eligibility</span><span className="chip active-chip">Verified Live/Real · {data?.total ?? "—"}</span></div>
     </section>
     <section className="leader-layout single-leader">
       <div className="table-card">
         <div className="table-heading"><div><h2>Verified Real Trader Ranking</h2><span className="status-tag">{data?.total ?? "—"} accounts</span></div><span className="sync-status">MetaApi data only</span></div>
-        <div className="table-scroll"><table className="leader-table"><thead><tr><th>Rank</th><th>Trader &amp; origin</th><th>Broker / platform</th><th className="right">ROI</th><th className="right">Total PNL</th><th className="right">Observed Max DD</th><th className="right">Win rate</th><th className="right">Equity</th></tr></thead><tbody>
-          {rows.map((trader, index) => <tr key={trader.id}><td><span className="rank">{index + 1}</span></td><td><div className="person-cell"><span className="avatar">{trader.initials}</span><span><b>{trader.name}</b><small>{trader.city}</small></span></div></td><td><b>{trader.account}</b><small>{trader.platform} · Read-only</small></td><td className={`right ${trader.roi >= 0 ? "positive" : "negative"}`}>{trader.roi.toFixed(2)}%</td><td className="right">{trader.pnl == null ? "—" : `${trader.pnl.toLocaleString()} ${trader.currency ?? ""}`}</td><td className="right">{trader.drawdown == null ? "—" : `${trader.drawdown.toFixed(2)}%`}</td><td className="right">{trader.winRate == null ? "—" : `${trader.winRate.toFixed(2)}%`}</td><td className="right">{trader.equity == null ? "—" : `${trader.equity.toLocaleString()} ${trader.currency ?? ""}`}</td></tr>)}
+        <div className="table-scroll"><table className="leader-table"><thead><tr><th>Rank</th><th>Trader &amp; country</th><th>Broker / platform</th><th className="right">ROI</th><th className="right">Total PNL</th><th className="right">Observed Max DD</th><th className="right">Win rate</th><th className="right">Balance</th></tr></thead><tbody>
+          {rows.map((trader, index) => <tr key={trader.id}><td><span className="rank">{index + 1}</span></td><td><div className="person-cell"><span className="avatar">{trader.profilePicture ? <img src={trader.profilePicture} alt="" /> : trader.initials}</span><span><b>{trader.name}</b><small>{trader.country}</small></span></div></td><td><b>{trader.account}</b><small>{trader.platform} · Read-only</small></td><td className={`right ${trader.roi >= 0 ? "positive" : "negative"}`}>{trader.roi.toFixed(2)}%</td><td className="right">{trader.pnl == null ? "—" : `${trader.pnl.toLocaleString()} ${trader.currency ?? ""}`}</td><td className="right">{trader.drawdown == null ? "—" : `${trader.drawdown.toFixed(2)}%`}</td><td className="right">{trader.winRate == null ? "—" : `${trader.winRate.toFixed(2)}%`}</td><td className="right">{trader.balance == null ? "—" : `${trader.balance.toLocaleString()} ${trader.currency ?? ""}`}</td></tr>)}
           {!rows.length && <tr><td className="empty-row" colSpan={8}>No Verified Real accounts are available yet. Only accounts confirmed by MetaApi qualify.</td></tr>}
         </tbody></table></div>
         <div className="table-footer"><span>Showing {rows.length} of {data?.total ?? "—"} Verified Real accounts</span></div>
@@ -126,10 +156,10 @@ function Leaderboard() {
 function Register() {
   const { data: metaApiStatus } = useApi<{ configured: boolean; status: string; message: string }>("/api/metaapi/status");
   const [step, setStep] = useState(1);
-  const [accountType, setAccountType] = useState<"forex" | "crypto">("forex");
   const [showBalance, setShowBalance] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [profilePicture, setProfilePicture] = useState("");
   const [formError, setFormError] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [profile, setProfile] = useState<RegistrationProfile | null>(null);
@@ -142,8 +172,32 @@ function Register() {
   const [connectOnRegistration, setConnectOnRegistration] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState("");
 
+  async function chooseProfilePicture(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) {
+      setProfilePicture("");
+      return;
+    }
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 512 * 1024) {
+      setProfilePicture("");
+      setFormError("Choose a JPEG, PNG, or WebP profile picture under 512 KB.");
+      return;
+    }
+    try {
+      setProfilePicture(await readProfilePicture(file));
+      setFormError("");
+    } catch (error) {
+      setProfilePicture("");
+      setFormError(error instanceof Error ? error.message : "Could not read the selected profile picture.");
+    }
+  }
+
   function continueProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!profilePicture) {
+      setFormError("Upload a profile picture to continue.");
+      return;
+    }
     if (password !== confirmPassword) {
       setFormError("Passwords do not match.");
       return;
@@ -152,11 +206,11 @@ function Register() {
     const formData = new FormData(event.currentTarget);
     setProfile({
       fullName: String(formData.get("fullName") ?? ""),
-      alias: String(formData.get("alias") ?? ""),
+      username: String(formData.get("username") ?? ""),
       email: String(formData.get("email") ?? ""),
       phone: String(formData.get("phone") ?? ""),
-      region: String(formData.get("region") ?? ""),
-      social: String(formData.get("social") ?? "")
+      country: String(formData.get("country") ?? ""),
+      profilePicture
     });
     setStep(2);
   }
@@ -167,29 +221,15 @@ function Register() {
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     setConnectOnRegistration(submitter instanceof HTMLButtonElement && submitter.value === "connect");
     const visibleBalance = formData.get("showBalance") === "on";
-    if (accountType === "forex") {
-      const platform = formData.get("platform") === "MT4" ? "MT4" : "MT5";
-      setAccountDetails({
-        type: "forex",
-        platform,
-        brokerName: String(formData.get("brokerName") ?? ""),
-        server: String(formData.get("server") ?? ""),
-        accountNumber: String(formData.get("accountNumber") ?? ""),
-        currency: String(formData.get("currency") ?? "").toUpperCase(),
-        showBalance: visibleBalance
-      });
-    } else {
-      const exchangeValue = String(formData.get("exchange") ?? "");
-      const exchange = exchangeValue === "Binance" || exchangeValue === "Bybit" || exchangeValue === "OKX" || exchangeValue === "Other"
-        ? exchangeValue
-        : "Other";
-      setAccountDetails({
-        type: "crypto",
-        exchange,
-        accountLabel: String(formData.get("accountLabel") ?? ""),
-        showBalance: visibleBalance
-      });
-    }
+    const platform = formData.get("platform") === "MT4" ? "MT4" : "MT5";
+    setAccountDetails({
+      type: "forex",
+      platform,
+      brokerName: String(formData.get("brokerName") ?? ""),
+      server: String(formData.get("server") ?? ""),
+      accountNumber: String(formData.get("accountNumber") ?? ""),
+      showBalance: visibleBalance
+    });
     setRegistrationError("");
     setStep(3);
   }
@@ -209,7 +249,7 @@ function Register() {
           ...profile,
           password,
           consent: true,
-          account: accountDetails.type === "forex" && connectOnRegistration && investorPassword && metaApiStatus?.configured
+          account: connectOnRegistration && investorPassword && metaApiStatus?.configured
             ? { ...accountDetails, investorPassword }
             : accountDetails
         })
@@ -244,25 +284,40 @@ function Register() {
         <div className="registration-steps" aria-label="Registration steps">
           {[["1", "Profile"], ["2", "Trading account"], ["3", "Review"]].map(([number, label], index) => <div className={`registration-step ${step === index + 1 ? "current" : ""} ${step > index + 1 ? "complete" : ""}`} key={number}><span>{step > index + 1 ? "✓" : number}</span>{label}</div>)}
         </div>
-        {submitted ? <div className="registration-result" role="status"><span className="result-icon"><Icon>{connectionStatus === "connecting" ? "sync" : "check_circle"}</Icon></span><h2>Registration received</h2><p>Your profile is saved. {emailConfirmationRequired ? "Check your email to confirm your address. " : ""}Account connection status: <b>{connectionStatus.replace(/_/g, " ")}</b>. Registration was not blocked by connection availability. Keep your registration reference: <code>{registeredId}</code>.</p><Link className="button button-primary" to="/dashboard">Trading account settings</Link></div> : <>
+        {submitted ? <div className="registration-result" role="status"><span className="result-icon"><Icon>{connectionStatus === "connecting" ? "sync" : "check_circle"}</Icon></span><h2>Registration received</h2><p>Your profile is saved. {emailConfirmationRequired ? "Check your email to confirm your address. " : ""}Account connection status: <b>{connectionStatusLabel(connectionStatus)}</b>. Registration was not blocked by connection availability. Keep your registration reference: <code>{registeredId}</code>.</p><Link className="button button-primary" to="/dashboard">Trading account settings</Link></div> : <>
           {step === 1 && <form className="registration-form" onSubmit={continueProfile}>
             <div className="form-section-title"><span>01</span><div><h2>Your public profile</h2><p>These details identify your trader profile.</p></div></div>
-            <div className="form-grid"><label>Full name<input name="fullName" autoComplete="name" defaultValue={profile?.fullName ?? ""} required placeholder="Your full name" /></label><label>Trading alias<input name="alias" defaultValue={profile?.alias ?? ""} required placeholder="Name shown on leaderboard" /></label><label>Email address<input name="email" type="email" autoComplete="email" defaultValue={profile?.email ?? ""} required placeholder="you@example.com" /></label><label>Phone / WhatsApp<input name="phone" type="tel" autoComplete="tel" defaultValue={profile?.phone ?? ""} required placeholder="+252 63 000 0000" /></label><label>City / region<select name="region" defaultValue={profile?.region ?? ""} required><option value="" disabled>Select your region</option><option>Boorama</option><option>Hargeysa</option><option>Muqdisho</option><option>Garoowe</option><option>Qurbaha / Diaspora</option></select></label><label>Telegram or social profile <span className="optional">Optional</span><input name="social" defaultValue={profile?.social ?? ""} placeholder="@username or profile URL" /></label><label>Create website password<PasswordInput name="password" autoComplete="new-password" minLength={10} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 10 characters" /></label><label>Confirm password<PasswordInput name="confirmPassword" autoComplete="new-password" minLength={10} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter it again" /></label></div>
+            <div className="form-grid">
+              <label>Full name<input name="fullName" autoComplete="name" defaultValue={profile?.fullName ?? ""} required placeholder="Your full name" /></label>
+              <label>Username<input name="username" autoComplete="username" defaultValue={profile?.username ?? ""} required minLength={3} maxLength={32} pattern="[a-zA-Z0-9._-]+" title="Use 3–32 letters, numbers, dots, underscores, or hyphens." placeholder="Choose a unique username" /></label>
+              <label>Email address<input name="email" type="email" autoComplete="email" defaultValue={profile?.email ?? ""} required placeholder="you@example.com" /></label>
+              <label>Phone number<input name="phone" type="tel" autoComplete="tel" defaultValue={profile?.phone ?? ""} required minLength={7} maxLength={24} pattern="[+]?[0-9() -]{7,24}" title="Enter a valid phone number." placeholder="+252 63 000 0000" /></label>
+              <label>Country<input name="country" autoComplete="country-name" defaultValue={profile?.country ?? ""} required minLength={2} maxLength={56} placeholder="e.g. Somalia" /></label>
+              <label>Profile picture<input name="profilePicture" type="file" accept="image/jpeg,image/png,image/webp" required={!profilePicture} onChange={chooseProfilePicture} /><small>JPEG, PNG, or WebP · maximum 512 KB</small>{profilePicture && <img className="profile-picture-preview" src={profilePicture} alt="Profile picture preview" />}</label>
+              <label>Create website password<PasswordInput name="password" autoComplete="new-password" minLength={10} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 10 characters" /></label>
+              <label>Confirm password<PasswordInput name="confirmPassword" autoComplete="new-password" minLength={10} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter it again" /></label>
+            </div>
             {formError && <p className="form-error" role="alert">{formError}</p>}
             <label className="consent-row"><input type="checkbox" required /> I consent to saving my profile and selected account details in MongoDB.</label>
             <div className="form-actions"><span>Next: account details</span><button className="button button-primary" type="submit">Continue <Icon>arrow_forward</Icon></button></div>
           </form>}
           {step === 2 && <form className="registration-form" onSubmit={continueAccount}>
             <div className="form-section-title"><span>02</span><div><h2>Trading account information</h2><p>Enter your MT4/MT5 account details. Account type is determined by the broker, never selected here.</p></div></div>
-            <div className="account-kind-tabs"><button type="button" onClick={() => setAccountType("forex")} className={accountType === "forex" ? "selected" : ""}><Icon>candlestick_chart</Icon> Forex / Prop firm</button><button type="button" onClick={() => setAccountType("crypto")} className={accountType === "crypto" ? "selected" : ""}><Icon>currency_bitcoin</Icon> Crypto</button></div>
-            {accountType === "forex" ? <div className="form-grid"><label>Trading platform<select name="platform" defaultValue="MT5"><option>MT4</option><option>MT5</option></select></label><label>Broker name<input name="brokerName" required placeholder="e.g. Exness, IC Markets" /></label><label>Account Login ID<input name="accountNumber" required inputMode="numeric" pattern="[0-9]{4,20}" placeholder="4–20 digits" /></label><label>Broker server<input name="server" required placeholder="Exact server name" /></label><label>Account currency<input name="currency" required autoComplete="off" maxLength={3} pattern="[A-Za-z]{3}" placeholder="e.g. USD" /></label><label className="full-span">Investor Password (Optional – Read-Only Access)<PasswordInput name="investorPassword" autoComplete="off" maxLength={256} value={investorPassword} onChange={(event) => setInvestorPassword(event.target.value)} aria-describedby="investor-password-help" /><small id="investor-password-help">Enter your MT4/MT5 Investor Password to securely connect your trading account and retrieve its available balance, equity, trading history, and performance statistics. This access is intended for read-only monitoring and does not authorize trading or withdrawals.</small></label><div className={`secure-connect full-span ${metaApiStatus && !metaApiStatus.configured ? "integration-unavailable" : ""}`} aria-live="polite"><Icon>{metaApiStatus?.configured ? "verified_user" : "info"}</Icon><div><b>{metaApiStatus ? metaApiStatus.configured ? "MetaApi integration configured" : "Integration Not Configured" : "Checking MetaApi integration status…"}</b><p>{metaApiStatus?.message ?? "Checking MetaApi integration status…"}</p></div></div></div> : <div className="form-grid"><label>Exchange<select name="exchange" defaultValue="" required><option value="" disabled>Select exchange</option><option>Binance</option><option>Bybit</option><option>OKX</option><option>Other</option></select></label><label>Account label<input name="accountLabel" placeholder="Optional label" /></label><div className="secure-connect full-span"><Icon>lock</Icon><div><b>API key connection is not available in this demo</b><p>Do not paste API keys or secrets here. A production integration should use an official authorization flow restricted to read-only access, with withdrawals and trading disabled.</p></div></div></div>}
+            <div className="form-grid">
+              <label>Trading platform<select name="platform" defaultValue="MT5"><option>MT4</option><option>MT5</option></select></label>
+              <label>Broker name<input name="brokerName" list="broker-options" required placeholder="e.g. Exness, IC Markets" /><datalist id="broker-options"><option value="Exness" /><option value="IC Markets" /><option value="Pepperstone" /><option value="XM" /><option value="FXTM" /></datalist></label>
+              <label>Account Login ID<input name="accountNumber" required inputMode="numeric" pattern="[0-9]{4,20}" placeholder="4–20 digits" /></label>
+              <label>Broker server<input name="server" required placeholder="Exact server name" /></label>
+              <label className="full-span">Investor Password (Optional – Read-Only Access)<PasswordInput name="investorPassword" autoComplete="off" maxLength={256} value={investorPassword} onChange={(event) => setInvestorPassword(event.target.value)} aria-describedby="investor-password-help" /><small id="investor-password-help">Enter your MT4/MT5 Investor Password to securely connect your trading account and retrieve its available balance, equity, trading history, and performance statistics. This access is intended for read-only monitoring and does not authorize trading or withdrawals.</small></label>
+              <div className={`secure-connect full-span ${metaApiStatus && !metaApiStatus.configured ? "integration-unavailable" : ""}`} aria-live="polite"><Icon>{metaApiStatus?.configured ? "verified_user" : "info"}</Icon><div><b>{metaApiStatus ? metaApiStatus.configured ? "MetaApi integration configured" : "Integration Not Configured" : "Checking MetaApi integration status…"}</b><p>{metaApiStatus?.message ?? "Checking MetaApi integration status…"}</p></div></div>
+            </div>
             <label className="toggle-row"><input name="showBalance" type="checkbox" checked={showBalance} onChange={(event) => setShowBalance(event.target.checked)} /><span><b>Show balance publicly</b><small>When off, the public profile shows performance percentages only.</small></span><span className={`toggle ${showBalance ? "on" : ""}`} aria-hidden="true"><i /></span></label>
             {registrationError && <p className="form-error" role="alert">{registrationError}</p>}
             <div className="form-actions"><button className="button button-light" onClick={() => setStep(1)} type="button">Back</button><button className="button button-primary" type="submit" name="connectionIntent" value="connect">Connect Trading Account <Icon>link</Icon></button><button className="button button-light" type="submit" name="connectionIntent" value="later">Connect Later <Icon>arrow_forward</Icon></button></div>
           </form>}
           {step === 3 && <div className="registration-form">
             <div className="form-section-title"><span>03</span><div><h2>Review &amp; finish</h2><p>Review the profile and account details before saving.</p></div></div>
-            <div className="review-list"><p><Icon>check_circle</Icon> Your profile and account metadata will be saved in MongoDB.</p><p><Icon>lock</Icon> Your website password is stored only as a salted scrypt hash.</p><p><Icon>lock</Icon> The Investor Password is sent only to the backend when MetaApi is configured and you chose Connect Trading Account. It is not stored in this platform's database.</p></div>
+            <div className="review-list"><p><Icon>check_circle</Icon> Your profile and account metadata will be saved in MongoDB.</p><p><Icon>lock</Icon> Your website password is stored only as a salted scrypt hash.</p><p><Icon>lock</Icon> The Investor Password is encrypted with AES-256-GCM in the backend and sent to MetaApi only when you choose Connect Trading Account. It is never returned to the browser and is removed when you disconnect.</p></div>
             <div className="secure-connect"><Icon>{connectOnRegistration && investorPassword && metaApiStatus?.configured ? "sync" : "info"}</Icon><div><b>{connectOnRegistration && investorPassword && metaApiStatus?.configured ? "MetaApi will connect after registration" : "You can connect later"}</b><p>{connectOnRegistration && investorPassword && metaApiStatus?.configured ? "Registration completes independently; connection status will be reported separately." : metaApiStatus?.message ?? "You can finish registration without connecting a trading account."}</p></div></div>
             <div className="secure-connect"><Icon>badge</Icon><div><b>Awards identity review</b><p>Government ID and payout certificates are not uploaded here. A verified, access-controlled review flow must be in place before collecting identity documents.</p></div></div>
             {registrationError && <p className="form-error" role="alert">{registrationError}</p>}
@@ -291,14 +346,17 @@ function TraderDashboard() {
     balance: number | null;
     equity: number | null;
     total_pnl: number | null;
+    total_trades: number | null;
     roi: number | null;
     win_rate: number | null;
+    profit_factor: number | null;
     maximum_drawdown: number | null;
+    show_balance: boolean;
     last_successful_sync_at: string | null;
   };
   const [accessToken, setAccessToken] = useState(() => sessionStorage.getItem("traderAccessToken") ?? "");
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [email, setEmail] = useState("");
+  const [identity, setIdentity] = useState("");
   const [websitePassword, setWebsitePassword] = useState("");
   const [investorPassword, setInvestorPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -358,7 +416,7 @@ function TraderDashboard() {
       const response = await fetch("/api/trader/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password: websitePassword })
+        body: JSON.stringify({ identity, password: websitePassword })
       });
       const result = await response.json() as { accessToken?: string; refreshToken?: string; error?: string };
       if (!response.ok || !result.accessToken) throw new Error(result.error ?? "Sign-in failed.");
@@ -397,17 +455,34 @@ function TraderDashboard() {
     }
   }
 
+  async function updateBalancePrivacy(accountId: string, showBalance: boolean) {
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(`/api/trader/accounts/${encodeURIComponent(accountId)}/privacy`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`
+        },
+        body: JSON.stringify({ showBalance })
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Could not update balance privacy.");
+      setNotice(showBalance ? "Your account balance is now public." : "Your account balance is now hidden.");
+      setReloadId((current) => current + 1);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update balance privacy.");
+    }
+  }
+
   function signOut() {
     sessionStorage.removeItem("traderAccessToken");
     sessionStorage.removeItem("traderRefreshToken");
     setAccessToken("");
   }
 
-  const statusLabel = (status: string) => {
-    if (status === "demo_account") return "Demo Account — Rejected";
-    if (status === "contest_account") return "Contest Account — Rejected";
-    return status.replace(/_/g, " ").replace(/\b\w/g, (letter: string) => letter.toUpperCase());
-  };
+  const statusLabel = connectionStatusLabel;
   const canDisconnect = (account: Account) => account.has_connection && !["connecting", "disconnected"].includes(account.connection_status);
   const canRefresh = (account: Account) => providerStatus?.configured && account.has_connection &&
     ["connected", "verified_real", "demo_account", "contest_account", "pending_verification"].includes(account.connection_status);
@@ -420,7 +495,7 @@ function TraderDashboard() {
     {!accessToken ? <section className="panel admin-login-panel">
       <div className="form-section-title"><span><Icon>lock</Icon></span><div><h2>Trader sign-in</h2><p>Sign in to manage your own trading accounts.</p></div></div>
       <form className="admin-login-form" onSubmit={signIn}>
-        <label>Email address<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+        <label>Email address or username<input autoComplete="username" required value={identity} onChange={(event) => setIdentity(event.target.value)} /></label>
         <label>Website password<PasswordInput autoComplete="current-password" required value={websitePassword} onChange={(event) => setWebsitePassword(event.target.value)} /></label>
         <button className="button button-primary" type="submit">Sign in</button>
       </form>
@@ -432,16 +507,19 @@ function TraderDashboard() {
         ["Total PNL", formatMoney(account.total_pnl, account.account_currency)],
         ["ROI", account.roi === null ? "—" : `${account.roi.toFixed(2)}%`],
         ["Win Rate", account.win_rate === null ? "—" : `${account.win_rate.toFixed(2)}%`],
+        ["Total Trades", account.total_trades == null ? "—" : account.total_trades.toLocaleString()],
+        ["Profit Factor", account.profit_factor === null ? "—" : account.profit_factor.toFixed(2)],
         ["Observed Maximum Drawdown", account.maximum_drawdown === null ? "—" : `${account.maximum_drawdown.toFixed(2)}%`],
         ["Last Successful Synchronization", account.last_successful_sync_at ? new Date(account.last_successful_sync_at).toLocaleString() : "—"]
       ];
       return <section className="panel accounts-panel" id="accounts" key={account.id}>
         <div className="panel-heading">
           <div><h2>{account.broker_name ?? "Trading account"} · {account.platform ?? "MT4/MT5"}</h2><p>Login {account.account_number ?? "—"} · {account.server_name ?? "—"}</p></div>
-          <span className={`status-tag ${["connection_failed", "demo_account", "contest_account"].includes(account.connection_status) ? "flagged" : account.connection_status === "pending_verification" ? "pending" : ""}`}>{statusLabel(account.connection_status)}</span>
+          <span className={`status-tag ${["connection_failed", "demo_account", "contest_account"].includes(account.connection_status) ? "flagged" : ["pending_verification", "connecting"].includes(account.connection_status) ? "pending" : ""}`}>{statusLabel(account.connection_status)}</span>
         </div>
         <div className="account-summary-grid">{summary.map(([label, value]) => <div key={label}><small>{label}</small><b>{value}</b></div>)}</div>
         <div className="account-settings">
+          <label className="balance-privacy"><input type="checkbox" checked={account.show_balance} onChange={(event) => void updateBalancePrivacy(account.id, event.target.checked)} /><span>Show balance publicly</span></label>
           {account.connection_message && <p className="form-error" role="status">{account.connection_message}</p>}
           {account.connection_status === "pending_verification" && account.ownership_verified !== true && <p className="secure-connect"><Icon>info</Icon><span>{account.ownership_verified === false ? "The provider account holder name could not be matched to your profile." : "Account ownership has not been verified."} This account remains Pending Verification and is excluded from rankings. Contact support if your broker's name format differs.</span></p>}
           {account.connection_status === "pending_verification" && account.ownership_verified === true && !account.verified_account_type && <p className="secure-connect"><Icon>info</Icon><span>MetaApi did not provide an authoritative account mode. This account remains Pending Verification and is excluded from rankings.</span></p>}
@@ -450,7 +528,7 @@ function TraderDashboard() {
             <small>Enter your MT4/MT5 Investor Password to securely connect your trading account and retrieve its available balance, equity, trading history, and performance statistics. This access is intended for read-only monitoring and does not authorize trading or withdrawals.</small>
           </label>
           {providerStatus && !providerStatus.configured && <div className="secure-connect integration-unavailable"><Icon>info</Icon><div><b>Integration Not Configured</b><p>{providerStatus.message}</p></div></div>}
-          {!account.has_connection && <p className="subtle">Credentials are sent to MetaApi by the backend and are not stored in this platform's database.</p>}
+          {!account.has_connection && <p className="subtle">Investor credentials are encrypted by the backend before storage or transfer to MetaApi. Disconnecting removes the provider account and the encrypted local copy.</p>}
           <div className="account-actions">
             <button className="button button-primary" disabled={!providerStatus?.configured || busyAccount === account.id || account.connection_status === "connecting" || !investorPassword} onClick={() => accountAction(account.id, "connect")}><Icon>link</Icon> {account.has_connection ? "Replace Credentials" : "Connect Trading Account"}</button>
             <button className="button button-light" disabled={busyAccount === account.id || !canRefresh(account)} onClick={() => accountAction(account.id, "refresh")}><Icon>sync</Icon> Refresh Account Data</button>
@@ -459,6 +537,7 @@ function TraderDashboard() {
           {busyAccount === account.id && <p className="subtle" role="status"><span className="loading-spinner" /> Connecting…</p>}
         </div>
         {canRefresh(account) && <OpenPositions accountId={account.id} accessToken={accessToken} />}
+        {account.connection_status === "verified_real" && <TradingHistory accountId={account.id} accessToken={accessToken} />}
       </section>;
     }) : <section className="panel accounts-panel"><div className="panel-heading"><div><h2>No trading accounts found</h2><p>Complete registration to add your MT4/MT5 account metadata.</p></div><Link className="button button-primary" to="/register">Register as a trader</Link></div></section>}
   </main>;
@@ -514,6 +593,55 @@ function OpenPositions({ accountId, accessToken }: { accountId: string; accessTo
   </div>;
 }
 
+function TradingHistory({ accountId, accessToken }: { accountId: string; accessToken: string }) {
+  type HistoryEntry = {
+    deal_time: string;
+    deal_type: string;
+    entry_type: string | null;
+    symbol: string | null;
+    volume: number | null;
+    profit: number | null;
+    commission: number | null;
+    swap: number | null;
+    fee: number | null;
+  };
+  const [history, setHistory] = useState<HistoryEntry[] | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function loadHistory() {
+      try {
+        const response = await fetch(`/api/trader/accounts/${encodeURIComponent(accountId)}/history`, {
+          headers: { Authorization: `Bearer ${accessToken}` }
+        });
+        const result = await response.json() as { history?: HistoryEntry[]; error?: string };
+        if (!response.ok) throw new Error(result.error ?? "Could not load trading history.");
+        if (active) setHistory(result.history ?? []);
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "Could not load trading history.");
+      }
+    }
+    void loadHistory();
+    return () => { active = false; };
+  }, [accountId, accessToken]);
+
+  return <section className="open-positions trading-history">
+    <h3>Recent trading history</h3>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {history === null && !error ? <p className="subtle">Loading trading history…</p> : history?.length
+      ? <div className="table-scroll"><table className="admin-table"><thead><tr><th>Time</th><th>Type</th><th>Symbol</th><th>Volume</th><th>Amount / P&amp;L</th></tr></thead><tbody>{history.map((entry, index) => {
+        const components = [entry.profit, entry.commission, entry.swap, entry.fee];
+        const amount = components.some((value) => value === null)
+          ? null
+          : components.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+        const dealType = entry.deal_type.replace(/^DEAL_TYPE_/, "").replace(/_/g, " ");
+        return <tr key={`${entry.deal_time}-${entry.deal_type}-${index}`}><td>{new Date(entry.deal_time).toLocaleString()}</td><td>{dealType}{entry.entry_type ? ` · ${entry.entry_type.replace(/^DEAL_ENTRY_/, "")}` : ""}</td><td>{entry.symbol ?? "—"}</td><td>{entry.volume ?? "—"}</td><td>{amount === null ? "—" : amount.toLocaleString()}</td></tr>;
+      })}</tbody></table></div>
+      : <p className="subtle">No trading history was returned by the provider.</p>}
+  </section>;
+}
+
 function Metric({ title, value, note, icon, green = false }: { title: string; value: string; note: string; icon: string; green?: boolean }) {
   return <div className="metric-card"><div className="metric-title">{title}<span className="metric-icon"><Icon>{icon}</Icon></span></div><b className={green ? "positive" : ""}>{value}</b><small>{note}</small></div>;
 }
@@ -530,7 +658,7 @@ function AdminConsole() {
     pendingVerifications: number;
     flaggedAccounts: number;
     synchronizationEnabled: boolean;
-    accounts: Array<{ name: string; city: string; email: string; broker: string; id: string; type: string; roi: number | null; drawdown: number | null; audit: string; status: string }>;
+    accounts: Array<{ name: string; country: string; email: string; broker: string; id: string; type: string; roi: number | null; drawdown: number | null; audit: string; status: string }>;
   }>("/api/admin/overview");
   const [filter, setFilter] = useState("All");
   const [logoutError, setLogoutError] = useState("");
@@ -554,7 +682,7 @@ function AdminConsole() {
     {logoutError && <p className="form-error" role="alert">{logoutError}</p>}
     <section className="metric-grid"><Metric title="Registered traders" value={`${data?.registeredTraders ?? "—"}`} note={`${data?.verifiedTraders ?? "—"} with Verified Real accounts`} icon="groups" /><Metric title="Pending connections" value={`${data?.pendingVerifications ?? "—"}`} note="No account type assumed" icon="hourglass_top" /><Metric title="Connection failures" value={`${data?.flaggedAccounts ?? "—"}`} note="Provider-reported failures" icon="warning" /><Metric title="Scheduled synchronization" value={data ? data.synchronizationEnabled ? "Configured" : "Unavailable" : "—"} note="15-minute in-process schedule" icon="bolt" green={data?.synchronizationEnabled} /></section>
     <section className="season-banner" id="awards"><div><span className="season-chip">Awards eligibility</span><h2>Annual Global Trader Awards</h2><p>Only Verified Real accounts are eligible. Demo and unverified accounts are excluded; award scoring is not available until ranking criteria are configured.</p></div><div className="season-kpis"><span>Verified Real required <b>Yes</b></span><span>Demo eligibility <b>No</b></span></div></section>
-    <section className="panel moderation-panel"><div className="panel-heading"><div><h2>Accounts &amp; trader moderation</h2><p>Provider-derived account status and synchronized metrics.</p></div><div className="filter-tabs">{["All", "Not Connected", "Connecting", "Connected", "Verified Real", "Demo Account", "Pending Verification", "Connection Failed", "Integration Not Configured", "Disconnected"].map((item) => <button className={filter === item ? "active" : ""} onClick={() => setFilter(item)} key={item}>{item}</button>)}</div></div><div className="table-scroll"><table className="admin-table"><thead><tr><th>Trader</th><th>Platform &amp; server</th><th>Class</th><th className="right">ROI</th><th className="right">Max DD</th><th>Synchronization</th><th>Status</th></tr></thead><tbody>{accounts.map((account) => <tr key={account.id}><td><b>{account.name}</b><small>{account.city} · {account.email}</small></td><td><b>{account.broker}</b><small>{account.id}</small></td><td>{account.type}</td><td className="right">{account.roi == null ? "—" : `${account.roi.toFixed(2)}%`}</td><td className="right">{account.drawdown == null ? "—" : `${account.drawdown.toFixed(2)}%`}</td><td>{account.audit}</td><td><span className={`status-tag ${account.status.toLowerCase().replace(/ /g, "-")}`}>{account.status}</span></td></tr>)}</tbody></table>{!accounts.length && <p className="notice">No accounts match this status.</p>}</div></section>
+    <section className="panel moderation-panel"><div className="panel-heading"><div><h2>Accounts &amp; trader moderation</h2><p>Provider-derived account status and synchronized metrics.</p></div><div className="filter-tabs">{["All", "Verifying", "Connected", "Verified", "Rejected", "Connection Failed", "Connection Unavailable", "Disconnected"].map((item) => <button className={filter === item ? "active" : ""} onClick={() => setFilter(item)} key={item}>{item}</button>)}</div></div><div className="table-scroll"><table className="admin-table"><thead><tr><th>Trader</th><th>Platform &amp; server</th><th>Class</th><th className="right">ROI</th><th className="right">Max DD</th><th>Synchronization</th><th>Status</th></tr></thead><tbody>{accounts.map((account) => <tr key={account.id}><td><b>{account.name}</b><small>{account.country} · {account.email}</small></td><td><b>{account.broker}</b><small>{account.id}</small></td><td>{account.type}</td><td className="right">{account.roi == null ? "—" : `${account.roi.toFixed(2)}%`}</td><td className="right">{account.drawdown == null ? "—" : `${account.drawdown.toFixed(2)}%`}</td><td>{account.audit}</td><td><span className={`status-tag ${account.status.toLowerCase().replace(/ /g, "-")}`}>{account.status}</span></td></tr>)}</tbody></table>{!accounts.length && <p className="notice">No accounts match this status.</p>}</div></section>
     <p className="demo-caption">All listed statuses and metrics are read from the database. No verification or performance data is manually generated.</p>
   </main>;
 }

@@ -7,10 +7,11 @@ import { getAdminOverview } from "./adminOverview.js";
 import { AuthConfigurationError, validateAuthConfiguration } from "./authTokens.js";
 import { config, isMetaApiConfigured } from "./config.js";
 import { listLeaderboard } from "./leaderboard.js";
-import { DuplicateEmailError, DuplicateTradingAccountError, registerTrader, registrationSchema } from "./registration.js";
+import { DuplicateEmailError, DuplicateTradingAccountError, DuplicateUsernameError, registerTrader, registrationSchema } from "./registration.js";
 import { closeMongo, getMongoCollections, MongoConfigurationError } from "./mongo.js";
 import { getTraderFromAccessToken, InvalidTraderCredentialsError, loginTrader, traderLoginSchema } from "./traderAuth.js";
-import { connectOwnedTradingAccount, disconnectOwnedTradingAccount, listOwnedTradingAccounts, listOwnedTradingOpenPositions, metaApiIntegrationStatus, parseConnectionInput, refreshOwnedTradingAccount, synchronizeConnectedAccounts } from "./tradingAccounts.js";
+import { connectOwnedTradingAccount, disconnectOwnedTradingAccount, listOwnedTradingAccounts, listOwnedTradingHistory, listOwnedTradingOpenPositions, metaApiIntegrationStatus, parseConnectionInput, refreshOwnedTradingAccount, setOwnedAccountBalanceVisibility, synchronizeConnectedAccounts } from "./tradingAccounts.js";
+import { z } from "zod";
 
 const app = express();
 const adminCookieName = "st_admin_session";
@@ -22,7 +23,7 @@ const adminCookieOptions = {
 };
 
 app.use(cors({ origin: config.frontendOrigin, credentials: true }));
-app.use(express.json({ limit: "16kb" }));
+app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 
 const registrationLimiter = rateLimit({
@@ -112,7 +113,7 @@ app.get("/api/metaapi/status", (_request, response) => {
     ...status,
     message: status.configured
       ? "MetaApi credentials are configured. Account connectivity depends on broker support and valid investor access."
-      : "Trading account integration is currently unavailable. You can complete registration and connect your account later."
+      : "Set METAAPI_TOKEN, METAAPI_BASE_URL, METAAPI_REGION, and TRADING_CREDENTIAL_KEY on the backend to enable secure MT4/MT5 connections."
   });
 });
 
@@ -130,6 +131,10 @@ app.post("/api/register", registrationLimiter, (request, response, next) => {
       response.status(409).json({ error: error.message });
       return;
     }
+    if (error instanceof DuplicateUsernameError) {
+      response.status(409).json({ error: error.message });
+      return;
+    }
     if (error instanceof DuplicateTradingAccountError) {
       response.status(409).json({ error: error.message });
       return;
@@ -144,6 +149,26 @@ app.post("/api/register", registrationLimiter, (request, response, next) => {
 
 app.get("/api/leaderboard", (_request, response, next) => {
   void listLeaderboard().then((traders) => response.json({ traders, total: traders.length })).catch(next);
+});
+
+app.get("/api/traders/:username/profile-picture", (request, response, next) => {
+  const username = request.params.username;
+  void getMongoCollections().then((collections) => collections.trader_profiles.findOne(
+    { username: username.toLowerCase() },
+    { projection: { profile_picture_data: 1, profile_picture_type: 1 } }
+  )).then((profile) => {
+    const type = profile?.profile_picture_type;
+    const supportedType = type === "image/jpeg" || type === "image/png" || type === "image/webp";
+    if (!profile?.profile_picture_data || !supportedType) {
+      response.status(404).end();
+      return;
+    }
+    response
+      .set("Cache-Control", "public, max-age=3600")
+      .set("X-Content-Type-Options", "nosniff")
+      .type(type)
+      .send(Buffer.from(profile.profile_picture_data, "base64"));
+  }).catch(next);
 });
 
 app.post("/api/admin/login", adminLoginLimiter, (request, response, next) => {
@@ -185,10 +210,10 @@ app.get("/api/admin/overview", requireAdmin, (_request, response, next) => {
 app.post("/api/trader/login", traderLoginLimiter, (request, response, next) => {
   const parsed = traderLoginSchema.safeParse(request.body);
   if (!parsed.success) {
-    response.status(400).json({ error: "Enter a valid email address and password." });
+    response.status(400).json({ error: "Enter a valid email address or username and password." });
     return;
   }
-  void loginTrader(parsed.data.email, parsed.data.password).then((session) => {
+  void loginTrader(parsed.data.identity, parsed.data.password).then((session) => {
     response.json(session);
   }).catch((error: unknown) => {
     if (error instanceof InvalidTraderCredentialsError) {
@@ -222,6 +247,42 @@ app.get("/api/trader/accounts/:accountId/positions", requireTrader, (request, re
     }
     response.json({ positions });
   }).catch(next);
+});
+
+app.get("/api/trader/accounts/:accountId/history", requireTrader, (request, response, next) => {
+  const accountId = getAccountId(request);
+  if (!accountId) {
+    response.status(400).json({ error: "Invalid trading account ID." });
+    return;
+  }
+  void listOwnedTradingHistory(response.locals.traderUser.user_id, accountId).then((history) => {
+    if (!history) {
+      response.status(404).json({ error: "Trading account not found." });
+      return;
+    }
+    response.json({ history });
+  }).catch(next);
+});
+
+app.patch("/api/trader/accounts/:accountId/privacy", requireTrader, (request, response, next) => {
+  const parsed = z.object({ showBalance: z.boolean() }).strict().safeParse(request.body);
+  if (!parsed.success) {
+    response.status(400).json({ error: "Choose whether to show or hide your account balance." });
+    return;
+  }
+  const accountId = getAccountId(request);
+  if (!accountId) {
+    response.status(400).json({ error: "Invalid trading account ID." });
+    return;
+  }
+  void setOwnedAccountBalanceVisibility(response.locals.traderUser.user_id, accountId, parsed.data.showBalance)
+    .then((updated) => {
+      if (!updated) {
+        response.status(404).json({ error: "Trading account not found." });
+        return;
+      }
+      response.json({ showBalance: parsed.data.showBalance });
+    }).catch(next);
 });
 
 app.post("/api/trader/accounts/:accountId/connect", requireTrader, rateLimit({

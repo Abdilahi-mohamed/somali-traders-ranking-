@@ -11,11 +11,17 @@ export const config = {
   frontendOrigin: process.env.FRONTEND_ORIGIN ?? "http://localhost:5173",
   metaApiToken: process.env.METAAPI_TOKEN?.trim() ?? "",
   metaApiRegion: process.env.METAAPI_REGION?.trim() ?? "",
-  metaApiBaseUrl: process.env.METAAPI_BASE_URL?.trim() ?? ""
+  metaApiBaseUrl: process.env.METAAPI_BASE_URL?.trim() ?? "",
+  tradingCredentialKey: process.env.TRADING_CREDENTIAL_KEY?.trim() ?? ""
 };
 
+export function isTradingCredentialEncryptionConfigured() {
+  const key = Buffer.from(config.tradingCredentialKey, "base64");
+  return key.length === 32 && key.toString("base64") === config.tradingCredentialKey;
+}
+
 export function isMetaApiConfigured() {
-  if (!config.metaApiToken || !config.metaApiRegion || !config.metaApiBaseUrl) return false;
+  if (!config.metaApiToken || !config.metaApiRegion || !config.metaApiBaseUrl || !isTradingCredentialEncryptionConfigured()) return false;
   if (!/^[a-z0-9-]{2,40}$/i.test(config.metaApiRegion)) return false;
 
   try {
