@@ -7,19 +7,12 @@ The project is split into independent application folders:
 
 ## Run locally
 
-Open two terminals from the project directory.
+Install dependencies from the project directory, configure the backend environment, and run both services with one command:
 
 ```powershell
-cd backend
-Copy-Item .env.example .env
-# Configure MongoDB and a private session-signing secret; optionally configure MetaApi below.
 npm install
-npm run dev
-```
-
-```powershell
-cd frontend
-npm install
+Copy-Item backend\.env.example backend\.env
+# Configure MongoDB and a private session-signing secret in backend\.env; optionally configure MetaApi below.
 npm run dev
 ```
 
