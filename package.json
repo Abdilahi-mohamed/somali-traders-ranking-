@@ -1,0 +1,14 @@
+{
+  "name": "somali-traders",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "concurrently --kill-others --names backend,frontend --prefix-colors blue,green \"npm run dev --workspace=somali-traders-backend\" \"npm run dev --workspace=somali-traders-frontend\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
