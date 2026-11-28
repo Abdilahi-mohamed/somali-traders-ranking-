@@ -5,10 +5,10 @@ type PublicLeaderboardAccount = Pick<TradingAccountDocument,
   "id" | "trader_id" | "broker_name" | "platform" | "account_currency" | "roi" | "maximum_drawdown" |
   "win_rate" | "balance" | "equity" | "total_pnl" | "show_balance">;
 type PublicLeaderboardProfile = Pick<TraderProfileDocument,
-  "full_name" | "trading_alias" | "username" | "country" | "region" | "profile_picture_data" | "profile_picture_type">;
+  "full_name" | "trading_alias" | "username" | "country" | "region" | "profile_picture_data" | "profile_picture_type" | "leaderboard_banned_at">;
 
 export function toPublicTraderSummary(account: PublicLeaderboardAccount, profile: PublicLeaderboardProfile | undefined) {
-  if (!profile || account.roi === null) return null;
+  if (!profile || profile.leaderboard_banned_at || account.roi === null) return null;
   const name = profile.trading_alias || profile.username || profile.full_name;
   return {
     id: account.id,
@@ -58,7 +58,7 @@ export async function listLeaderboard() {
 
   const traderIds = [...new Set(accounts.map((account) => account.trader_id))];
   const profiles = await collections.trader_profiles.find({ user_id: { $in: traderIds } })
-    .project({ user_id: 1, username: 1, full_name: 1, trading_alias: 1, country: 1, region: 1, profile_picture_data: 1, profile_picture_type: 1 })
+    .project({ user_id: 1, username: 1, full_name: 1, trading_alias: 1, country: 1, region: 1, profile_picture_data: 1, profile_picture_type: 1, leaderboard_banned_at: 1 })
     .toArray();
   const profilesById = new Map(profiles.map((profile) => [profile.user_id, profile]));
 

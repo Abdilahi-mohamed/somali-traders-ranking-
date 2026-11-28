@@ -3,7 +3,8 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
 import { getAdminFromAccessToken, InvalidAdminCredentialsError, loginAdmin, adminLoginSchema, provisionInitialAdmin } from "./adminAuth.js";
-import { getAdminOverview } from "./adminOverview.js";
+import { getAdminOverview, setLeaderboardBan } from "./adminOverview.js";
+import { deleteDemoLeaderboardEntry, listDemoLeaderboardEntries } from "./demoLeaderboard.js";
 import { AuthConfigurationError, validateAuthConfiguration } from "./authTokens.js";
 import { config, isMetaApiConfigured } from "./config.js";
 import { listLeaderboard } from "./leaderboard.js";
@@ -151,6 +152,10 @@ app.get("/api/leaderboard", (_request, response, next) => {
   void listLeaderboard().then((traders) => response.json({ traders, total: traders.length })).catch(next);
 });
 
+app.get("/api/leaderboard/demo", (_request, response, next) => {
+  void listDemoLeaderboardEntries().then((entries) => response.json({ entries })).catch(next);
+});
+
 app.get("/api/traders/:username/profile-picture", (request, response, next) => {
   const username = request.params.username;
   void getMongoCollections().then((collections) => collections.trader_profiles.findOne(
@@ -205,6 +210,41 @@ app.post("/api/admin/logout", (_request, response) => {
 
 app.get("/api/admin/overview", requireAdmin, (_request, response, next) => {
   void getAdminOverview().then((overview) => response.json(overview)).catch(next);
+});
+
+app.patch("/api/admin/traders/:traderId/ban", requireAdmin, (request, response, next) => {
+  const parsed = z.object({ banned: z.boolean() }).strict().safeParse(request.body);
+  if (!parsed.success) {
+    response.status(400).json({ error: "Choose whether to ban or restore this trader." });
+    return;
+  }
+  const traderId = Array.isArray(request.params.traderId) ? request.params.traderId[0] : request.params.traderId;
+  if (!traderId) {
+    response.status(400).json({ error: "Invalid trader ID." });
+    return;
+  }
+  void setLeaderboardBan(traderId, parsed.data.banned).then((updated) => {
+    if (!updated) {
+      response.status(404).json({ error: "Trader not found." });
+      return;
+    }
+    response.json({ banned: parsed.data.banned });
+  }).catch(next);
+});
+
+app.delete("/api/admin/leaderboard-demo/:entryId", requireAdmin, (request, response, next) => {
+  const entryId = Array.isArray(request.params.entryId) ? request.params.entryId[0] : request.params.entryId;
+  if (!entryId) {
+    response.status(400).json({ error: "Invalid sample entry ID." });
+    return;
+  }
+  void deleteDemoLeaderboardEntry(entryId).then((deleted) => {
+    if (!deleted) {
+      response.status(404).json({ error: "Demo sample entry not found." });
+      return;
+    }
+    response.status(204).end();
+  }).catch(next);
 });
 
 app.post("/api/trader/login", traderLoginLimiter, (request, response, next) => {

@@ -20,6 +20,15 @@ type RegistrationAccount = {
   showBalance: boolean;
 };
 
+type DemoLeaderboardEntry = {
+  id: string;
+  name: string;
+  username: string;
+  country: string;
+  platform: string;
+  account: string;
+};
+
 const registrationFieldLabels: Record<string, string> = {
   fullName: "Full name",
   username: "Username",
@@ -109,9 +118,9 @@ function Header() {
   return <header className="topbar">
     <Link className="brand" to="/"><BrandLogo /></Link>
     <nav className="topnav">
-      <NavLink to="/">Leaderboard</NavLink><a href="#awards">Annual Awards</a><a href="#method">How Verification Works</a>
+      <NavLink to="/">Leaderboard</NavLink>
     </nav>
-    <div className="top-actions"><span className="live-pill">{providerStatus ? providerStatus.configured ? "MetaApi configured" : "Integration unavailable" : "Checking integration"}</span><Link className="text-link" to="/admin/login">Admin login</Link><Link className="button button-primary small" to="/register">Register <Icon>arrow_forward</Icon></Link></div>
+    <div className="top-actions"><span className="live-pill">{providerStatus ? providerStatus.configured ? "MetaApi configured" : "Integration unavailable" : "Checking integration"}</span><Link className="text-link" to="/admin">Admin console</Link><Link className="button button-primary small" to="/register">Register <Icon>arrow_forward</Icon></Link></div>
   </header>;
 }
 
@@ -155,14 +164,15 @@ function LoadError({ message }: { message: string }) {
 
 function Leaderboard() {
   const { data, error } = useApi<{ traders: Trader[]; total: number }>("/api/leaderboard");
+  const { data: demoData, error: demoError } = useApi<{ entries: DemoLeaderboardEntry[] }>("/api/leaderboard/demo");
   const [query, setQuery] = useState("");
   const [region, setRegion] = useState("all");
   const rows = (data?.traders ?? []).filter((trader) => `${trader.name} ${trader.country} ${trader.account} ${trader.platform}`.toLowerCase().includes(query.toLowerCase()))
     .filter((trader) => region === "all" || trader.country.toLowerCase() === region.toLowerCase());
   return <main className="public-page">
-    <section className="ranking-intro">
-      <div><p className="eyebrow">Somalia &amp; global diaspora</p><h1>Somali Trader Rankings</h1><p>Only independently verified Live/Real accounts are ranked by provider-synchronized ROI.</p></div>
-      <Link className="button button-primary" to="/register"><Icon>person_add</Icon> Register as a trader</Link>
+    <section className="ranking-hero">
+      <div className="ranking-hero-copy"><p className="eyebrow">Somalia &amp; global diaspora</p><h1>Somali Trader Rankings</h1><p>Broker-verified MT4/MT5 Live and Real results, ranked with read-only data.</p><Link className="button button-primary" to="/register"><Icon>person_add</Icon> Register as a trader</Link></div>
+      <img className="ranking-hero-logo" src="/somtraders-logo.png" width={300} height={100} alt="SOMTRADERS Forex & Commodities" />
     </section>
     {error && <LoadError message={error} />}
     <section className="filter-panel">
@@ -171,13 +181,21 @@ function Leaderboard() {
     </section>
     <section className="leader-layout single-leader">
       <div className="table-card">
-        <div className="table-heading"><div><h2>Verified Real Trader Ranking</h2><span className="status-tag">{data?.total ?? "—"} accounts</span></div><span className="sync-status">MetaApi data only</span></div>
+        <div className="table-heading"><div><h2 className="public-leaderboard-title">Public Leaderboard</h2><span className="status-tag">{data?.total ?? "—"} accounts</span></div><span className="sync-status">MetaApi data only</span></div>
         <div className="table-scroll"><table className="leader-table"><thead><tr><th>Rank</th><th>Trader &amp; country</th><th>Broker / platform</th><th className="right">ROI</th><th className="right">Total PNL</th><th className="right">Observed Max DD</th><th className="right">Win rate</th><th className="right">Balance</th></tr></thead><tbody>
           {rows.map((trader, index) => <tr key={trader.id}><td><span className="rank">{index + 1}</span></td><td><div className="person-cell"><span className="avatar">{trader.profilePicture ? <img src={trader.profilePicture} alt="" /> : trader.initials}</span><span><b>{trader.name}</b><small>{trader.country}</small></span></div></td><td><b>{trader.account}</b><small>{trader.platform} · Read-only</small></td><td className={`right ${trader.roi >= 0 ? "positive" : "negative"}`}>{trader.roi.toFixed(2)}%</td><td className="right">{trader.pnl == null ? "—" : `${trader.pnl.toLocaleString()} ${trader.currency ?? ""}`}</td><td className="right">{trader.drawdown == null ? "—" : `${trader.drawdown.toFixed(2)}%`}</td><td className="right">{trader.winRate == null ? "—" : `${trader.winRate.toFixed(2)}%`}</td><td className="right">{trader.balance == null ? "—" : `${trader.balance.toLocaleString()} ${trader.currency ?? ""}`}</td></tr>)}
           {!rows.length && <tr><td className="empty-row" colSpan={8}>No Verified Real accounts are available yet. Only accounts confirmed by MetaApi qualify.</td></tr>}
         </tbody></table></div>
         <div className="table-footer"><span>Showing {rows.length} of {data?.total ?? "—"} Verified Real accounts</span></div>
       </div>
+    </section>
+    <section className="table-card demo-preview-card">
+      <div className="table-heading"><div><h2 className="public-leaderboard-title">Sample profiles · Demo only</h2><span className="status-tag">Not ranked</span></div><span className="sync-status">Example data</span></div>
+      <p className="demo-preview-note">These placeholder profiles demonstrate the leaderboard layout only. They are not verified traders and include no performance claims.</p>
+      {demoError && <p className="notice error-notice">Could not load sample profiles: {demoError}</p>}
+      {demoData === null && !demoError ? <p className="notice">Loading sample profiles…</p> : demoData?.entries.length
+        ? <div className="table-scroll"><table className="leader-table"><thead><tr><th>Trader</th><th>Country</th><th>Platform</th><th>Account</th><th>Status</th></tr></thead><tbody>{demoData.entries.map((entry) => <tr key={entry.id}><td><b>{entry.name}</b><small>@{entry.username}</small></td><td>{entry.country}</td><td>{entry.platform}</td><td>{entry.account}</td><td><span className="demo-only-tag">DEMO ONLY</span></td></tr>)}</tbody></table></div>
+        : <p className="notice">No sample profiles are available.</p>}
     </section>
     <section className="trust-strip" id="method"><span className="trust-icon"><Icon>shield</Icon></span><div><h2>Read-only verification</h2><p>Only accounts confirmed by MetaApi as REAL are listed in the official ranking. Account screenshots and manual performance claims do not qualify.</p></div><div className="broker-list"><b>Provider integrations</b><b>MetaApi</b></div></section>
     <section className="trust-strip" id="awards"><span className="trust-icon"><Icon>emoji_events</Icon></span><div><h2>Annual Global Trader Awards</h2><p>Only Verified Real accounts are eligible. Demo and unverified accounts are excluded; award scoring will remain unavailable until formal criteria are configured.</p></div></section>
@@ -751,6 +769,15 @@ function MetricMini({ label, value }: { label: string; value: string | number })
   return <div><small>{label}</small><b>{value}</b></div>;
 }
 
+type AdminTrader = {
+  id: string;
+  username: string;
+  name: string;
+  country: string;
+  email: string;
+  banned: boolean;
+};
+
 function AdminConsole() {
   const navigate = useNavigate();
   const { data, error } = useApi<{
@@ -759,11 +786,64 @@ function AdminConsole() {
     pendingVerifications: number;
     flaggedAccounts: number;
     synchronizationEnabled: boolean;
+    traders: AdminTrader[];
+    demoEntries: DemoLeaderboardEntry[];
     accounts: Array<{ name: string; country: string; email: string; broker: string; id: string; type: string; roi: number | null; drawdown: number | null; audit: string; status: string }>;
   }>("/api/admin/overview");
   const [filter, setFilter] = useState("All");
   const [logoutError, setLogoutError] = useState("");
+  const [moderationError, setModerationError] = useState("");
+  const [moderatingTraderId, setModeratingTraderId] = useState("");
+  const [traderBanOverrides, setTraderBanOverrides] = useState<Record<string, boolean>>({});
+  const [demoDeleteError, setDemoDeleteError] = useState("");
+  const [deletingDemoId, setDeletingDemoId] = useState("");
+  const [deletedDemoIds, setDeletedDemoIds] = useState<Record<string, boolean>>({});
   const accounts = (data?.accounts ?? []).filter((account) => filter === "All" || account.status === filter);
+  const demoEntries = (data?.demoEntries ?? []).filter((entry) => !deletedDemoIds[entry.id]);
+  const traders = (data?.traders ?? []).map((trader) => ({
+    ...trader,
+    banned: traderBanOverrides[trader.id] ?? trader.banned
+  }));
+  async function toggleLeaderboardBan(trader: AdminTrader) {
+    const banned = !trader.banned;
+    setModerationError("");
+    setModeratingTraderId(trader.id);
+    try {
+      const response = await fetch(`/api/admin/traders/${encodeURIComponent(trader.id)}/ban`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ banned })
+      });
+      const result = await response.json() as { banned?: boolean; error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Could not update this trader.");
+      if (result.banned !== banned) throw new Error("The server returned an invalid moderation status.");
+      setTraderBanOverrides((current) => ({ ...current, [trader.id]: banned }));
+    } catch (cause) {
+      setModerationError(cause instanceof Error ? cause.message : "Could not update this trader.");
+    } finally {
+      setModeratingTraderId("");
+    }
+  }
+  async function deleteDemoEntry(entryId: string) {
+    setDemoDeleteError("");
+    setDeletingDemoId(entryId);
+    try {
+      const response = await fetch(`/api/admin/leaderboard-demo/${encodeURIComponent(entryId)}`, {
+        method: "DELETE",
+        credentials: "include"
+      });
+      if (!response.ok) {
+        const result = await response.json() as { error?: string };
+        throw new Error(result.error ?? "Could not delete this demo profile.");
+      }
+      setDeletedDemoIds((current) => ({ ...current, [entryId]: true }));
+    } catch (cause) {
+      setDemoDeleteError(cause instanceof Error ? cause.message : "Could not delete this demo profile.");
+    } finally {
+      setDeletingDemoId("");
+    }
+  }
   async function logout() {
     setLogoutError("");
     try {
@@ -782,6 +862,8 @@ function AdminConsole() {
     <div className="welcome-row admin-title"><div><div className="eyebrow"><span className="secure-label"><Icon>shield</Icon> Authenticated console · Live database</span> Federation engine</div><h1>Super Admin Control Center</h1></div><button className="button button-light" onClick={logout}><Icon>logout</Icon> Sign out</button></div>
     {logoutError && <p className="form-error" role="alert">{logoutError}</p>}
     <section className="metric-grid"><Metric title="Registered traders" value={`${data?.registeredTraders ?? "—"}`} note={`${data?.verifiedTraders ?? "—"} with Verified Real accounts`} icon="groups" /><Metric title="Pending connections" value={`${data?.pendingVerifications ?? "—"}`} note="No account type assumed" icon="hourglass_top" /><Metric title="Connection failures" value={`${data?.flaggedAccounts ?? "—"}`} note="Provider-reported failures" icon="warning" /><Metric title="Scheduled synchronization" value={data ? data.synchronizationEnabled ? "Configured" : "Unavailable" : "—"} note="15-minute in-process schedule" icon="bolt" green={data?.synchronizationEnabled} /></section>
+    <section className="panel trader-moderation-panel"><div className="panel-heading"><div><h2>Trader leaderboard access</h2><p>Banning hides a trader from the public leaderboard without deleting their account or records.</p></div></div>{moderationError && <p className="form-error" role="alert">{moderationError}</p>}<div className="table-scroll"><table className="admin-table"><thead><tr><th>Trader</th><th>Email</th><th>Country</th><th>Leaderboard status</th><th>Action</th></tr></thead><tbody>{traders.map((trader) => <tr key={trader.id}><td><b>{trader.name}</b><small>@{trader.username}</small></td><td>{trader.email}</td><td>{trader.country}</td><td><span className={`status-tag leaderboard-moderation-status ${trader.banned ? "banned" : "active"}`}>{trader.banned ? "Banned" : "Active"}</span></td><td><button className={`button small ${trader.banned ? "button-primary" : "button-light"}`} type="button" disabled={moderatingTraderId === trader.id} onClick={() => void toggleLeaderboardBan(trader)}>{moderatingTraderId === trader.id ? "Saving…" : trader.banned ? "Restore" : "Ban"}</button></td></tr>)}</tbody></table>{data && traders.length === 0 && <p className="notice">No registered traders to moderate.</p>}</div></section>
+    <section className="panel demo-moderation-panel"><div className="panel-heading"><div><h2>Demo sample profiles</h2><p>These examples are separate from the official leaderboard and can be deleted individually.</p></div></div>{demoDeleteError && <p className="form-error" role="alert">{demoDeleteError}</p>}<div className="table-scroll"><table className="admin-table"><thead><tr><th>Sample trader</th><th>Country</th><th>Platform</th><th>Label</th><th>Action</th></tr></thead><tbody>{demoEntries.map((entry) => <tr key={entry.id}><td><b>{entry.name}</b><small>@{entry.username}</small></td><td>{entry.country}</td><td>{entry.platform}</td><td><span className="demo-only-tag">DEMO ONLY</span></td><td><button className="button button-light small" type="button" disabled={deletingDemoId === entry.id} onClick={() => void deleteDemoEntry(entry.id)}>{deletingDemoId === entry.id ? "Deleting…" : "Delete sample"}</button></td></tr>)}</tbody></table>{data && demoEntries.length === 0 && <p className="notice">No demo sample profiles remain.</p>}</div></section>
     <section className="season-banner" id="awards"><div><span className="season-chip">Awards eligibility</span><h2>Annual Global Trader Awards</h2><p>Only Verified Real accounts are eligible. Demo and unverified accounts are excluded; award scoring is not available until ranking criteria are configured.</p></div><div className="season-kpis"><span>Verified Real required <b>Yes</b></span><span>Demo eligibility <b>No</b></span></div></section>
     <section className="panel moderation-panel"><div className="panel-heading"><div><h2>Accounts &amp; trader moderation</h2><p>Provider-derived account status and synchronized metrics.</p></div><div className="filter-tabs">{["All", "Verifying", "Connected", "Verified", "Rejected", "Connection Failed", "Connection Unavailable", "Disconnected"].map((item) => <button className={filter === item ? "active" : ""} onClick={() => setFilter(item)} key={item}>{item}</button>)}</div></div><div className="table-scroll"><table className="admin-table"><thead><tr><th>Trader</th><th>Platform &amp; server</th><th>Class</th><th className="right">ROI</th><th className="right">Max DD</th><th>Synchronization</th><th>Status</th></tr></thead><tbody>{accounts.map((account) => <tr key={account.id}><td><b>{account.name}</b><small>{account.country} · {account.email}</small></td><td><b>{account.broker}</b><small>{account.id}</small></td><td>{account.type}</td><td className="right">{account.roi == null ? "—" : `${account.roi.toFixed(2)}%`}</td><td className="right">{account.drawdown == null ? "—" : `${account.drawdown.toFixed(2)}%`}</td><td>{account.audit}</td><td><span className={`status-tag ${account.status.toLowerCase().replace(/ /g, "-")}`}>{account.status}</span></td></tr>)}</tbody></table>{!accounts.length && <p className="notice">No accounts match this status.</p>}</div></section>
     <p className="demo-caption">All listed statuses and metrics are read from the database. No verification or performance data is manually generated.</p>

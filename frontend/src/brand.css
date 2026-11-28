@@ -31,3 +31,124 @@
   background: var(--green);
   color: #fff;
 }
+
+.ranking-hero {
+  display: flex;
+  min-height: 238px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 36px;
+  overflow: hidden;
+  margin-bottom: 24px;
+  padding: 34px clamp(22px, 4vw, 48px);
+  border: 1px solid rgba(167, 243, 208, .12);
+  border-radius: 19px;
+  color: #fff;
+  background:
+    radial-gradient(circle at 86% 50%, rgba(16, 185, 129, .2), transparent 28%),
+    linear-gradient(105deg, #020403 0%, #020403 22%, #064e3b 70%, #064e3b 100%);
+  box-shadow: 0 16px 38px rgba(3, 60, 44, .16);
+}
+
+.ranking-hero-copy {
+  max-width: 700px;
+}
+
+.ranking-hero .eyebrow {
+  margin: 0 0 10px;
+  color: var(--brand-pale);
+}
+
+.ranking-hero h1 {
+  max-width: 720px;
+  margin: 0;
+  color: #fff;
+  font: 700 clamp(27px, calc(4vw - 2px), 45px)/1.12 "Plus Jakarta Sans", sans-serif;
+  letter-spacing: -.04em;
+}
+
+.ranking-hero-copy > p:not(.eyebrow) {
+  max-width: 620px;
+  margin: 10px 0 20px;
+  color: #d1fae5;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.ranking-hero-logo {
+  display: block;
+  flex: 0 0 auto;
+  width: min(300px, 32%);
+  height: auto;
+  object-fit: contain;
+}
+
+.public-leaderboard-title {
+  font: 700 16px/1.35 "Plus Jakarta Sans", sans-serif;
+  letter-spacing: -.015em;
+}
+
+.trader-moderation-panel {
+  margin-bottom: 20px;
+}
+
+.demo-moderation-panel,
+.demo-preview-card {
+  margin-bottom: 20px;
+}
+
+.demo-preview-note {
+  margin: 0 20px 14px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.demo-only-tag {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #a7f3d0;
+  border-radius: 999px;
+  padding: 5px 8px;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.leaderboard-moderation-status {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.leaderboard-moderation-status.active {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #065f46;
+}
+
+.leaderboard-moderation-status.banned {
+  border-color: #ffd4cf;
+  background: #fff0ee;
+  color: #9e342b;
+}
+
+@media (max-width: 700px) {
+  .ranking-hero {
+    min-height: 0;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 20px;
+    padding: 25px 22px;
+  }
+
+  .ranking-hero-logo {
+    width: min(230px, 75%);
+    align-self: flex-end;
+  }
+}
