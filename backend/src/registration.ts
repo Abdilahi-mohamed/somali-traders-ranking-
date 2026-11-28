@@ -3,8 +3,11 @@ import { z } from "zod";
 import { hashPassword, createSessionToken } from "./authTokens.js";
 import { isMetaApiConfigured } from "./config.js";
 import { getMongoCollections, isDuplicateEmailKeyError, isDuplicateKeyError, isDuplicateUsernameKeyError } from "./mongo.js";
-import { startTradingAccountConnection } from "./tradingAccounts.js";
-import { encryptTradingCredential } from "./tradingCredentials.js";
+import {
+  createTradingAccountDocument,
+  startTradingAccountConnection,
+  tradingAccountSetupSchema
+} from "./tradingAccounts.js";
 
 const profilePictureSchema = z.string().max(700_000).superRefine((dataUrl, context) => {
   const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
@@ -25,16 +28,6 @@ const profilePictureSchema = z.string().max(700_000).superRefine((dataUrl, conte
   }
 });
 
-const accountSchema = z.object({
-  type: z.literal("forex"),
-  platform: z.enum(["MT4", "MT5"]),
-  brokerName: z.string().trim().min(2).max(80),
-  server: z.string().trim().min(2).max(120),
-  accountNumber: z.string().trim().regex(/^\d{4,20}$/),
-  investorPassword: z.string().max(256).optional().transform((value) => value === "" ? undefined : value),
-  showBalance: z.boolean()
-}).strict();
-
 export const registrationSchema = z.object({
   fullName: z.string().trim().min(2).max(100),
   username: z.string().trim().min(3).max(32).regex(/^[a-zA-Z0-9._-]+$/).transform((value) => value.toLowerCase()),
@@ -44,7 +37,7 @@ export const registrationSchema = z.object({
   profilePicture: profilePictureSchema,
   password: z.string().min(10).max(128),
   consent: z.literal(true),
-  account: accountSchema
+  account: tradingAccountSetupSchema.optional()
 }).strict();
 
 export type RegistrationInput = z.infer<typeof registrationSchema>;
@@ -85,9 +78,10 @@ export async function registerTrader(input: RegistrationInput) {
   if (existingUsername) throw new DuplicateUsernameError();
 
   const userId = randomUUID();
-  const accountId = randomUUID();
+  const accountInput = input.account;
+  const accountId = accountInput ? randomUUID() : null;
   const now = new Date().toISOString();
-  const { investorPassword, ...accountToSave } = input.account;
+  const investorPassword = accountInput?.investorPassword;
   const profile = {
     user_id: userId,
     username: input.username,
@@ -104,59 +98,13 @@ export async function registerTrader(input: RegistrationInput) {
     created_at: now,
     password_hash: await hashPassword(input.password)
   };
-  const commonAccountFields = {
-    id: accountId,
-    trader_id: userId,
-    account_category: null,
-    prop_firm: null,
-    platform: accountToSave.platform,
-    broker_name: accountToSave.brokerName,
-    server_name: accountToSave.server,
-    account_number: accountToSave.accountNumber,
-    account_currency: null,
-    verification_status: "pending_verification",
-    verified_account_type: null,
-    last_synced_at: null,
-    connection_status: "not_connected",
-    metaapi_account_id: null,
-    ownership_verified: null,
-    initial_balance: null,
-    balance: null,
-    equity: null,
-    free_margin: null,
-    used_margin: null,
-    leverage: null,
-    total_pnl: null,
-    daily_pnl: null,
-    weekly_pnl: null,
-    monthly_pnl: null,
-    yearly_pnl: null,
-    total_trades: null,
-    winning_trades: null,
-    losing_trades: null,
-    win_rate: null,
-    roi: null,
-    maximum_drawdown: null,
-    profit_factor: null,
-    first_connected_at: null,
-    last_successful_sync_at: null,
-    last_sync_error: null,
-    exchange_name: null,
-    account_label: null,
-    show_balance: accountToSave.showBalance,
-    encrypted_investor_password: investorPassword && isMetaApiConfigured()
-      ? encryptTradingCredential(investorPassword)
-      : null,
-    created_at: now
-  };
-  const account = {
-    ...commonAccountFields,
-    account_type: "forex"
-  };
+  const account = accountInput && accountId
+    ? createTradingAccountDocument(userId, accountInput, accountId)
+    : null;
 
   try {
     await collections.trader_profiles.insertOne(profile);
-    await collections.trading_accounts.insertOne(account);
+    if (account) await collections.trading_accounts.insertOne(account);
   } catch (error) {
     try {
       await collections.trader_profiles.deleteOne({ user_id: userId });
@@ -172,8 +120,10 @@ export async function registerTrader(input: RegistrationInput) {
     throw error;
   }
 
-  let connectionStatus: string | null = null;
-  if (investorPassword && isMetaApiConfigured()) {
+  let connectionStatus: string;
+  if (!accountId) {
+    connectionStatus = "not_connected";
+  } else if (investorPassword && isMetaApiConfigured()) {
     connectionStatus = "connecting";
     startTradingAccountConnection(userId, accountId, investorPassword);
   } else if (investorPassword) {

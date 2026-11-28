@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev -p 5173",
+    "web": "node scripts/web.mjs",
     "build": "next build",
     "start": "next start -p 5173"
   },

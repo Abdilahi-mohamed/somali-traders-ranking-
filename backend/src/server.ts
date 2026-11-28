@@ -10,7 +10,7 @@ import { listLeaderboard } from "./leaderboard.js";
 import { DuplicateEmailError, DuplicateTradingAccountError, DuplicateUsernameError, registerTrader, registrationSchema } from "./registration.js";
 import { closeMongo, getMongoCollections, MongoConfigurationError } from "./mongo.js";
 import { getTraderFromAccessToken, InvalidTraderCredentialsError, loginTrader, traderLoginSchema } from "./traderAuth.js";
-import { connectOwnedTradingAccount, disconnectOwnedTradingAccount, listOwnedTradingAccounts, listOwnedTradingHistory, listOwnedTradingOpenPositions, metaApiIntegrationStatus, parseConnectionInput, refreshOwnedTradingAccount, setOwnedAccountBalanceVisibility, synchronizeConnectedAccounts } from "./tradingAccounts.js";
+import { addOwnedTradingAccount, connectOwnedTradingAccount, disconnectOwnedTradingAccount, listOwnedTradingAccounts, listOwnedTradingHistory, listOwnedTradingOpenPositions, metaApiIntegrationStatus, parseConnectionInput, refreshOwnedTradingAccount, setOwnedAccountBalanceVisibility, synchronizeConnectedAccounts } from "./tradingAccounts.js";
 import { z } from "zod";
 
 const app = express();
@@ -232,6 +232,23 @@ app.get("/api/trader/accounts", requireTrader, (request, response, next) => {
   void listOwnedTradingAccounts(response.locals.traderUser.user_id).then((accounts) => {
     response.json({ accounts });
   }).catch(next);
+});
+
+app.post("/api/trader/accounts", requireTrader, rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-7",
+  legacyHeaders: false
+}), (request, response, next) => {
+  void addOwnedTradingAccount(response.locals.traderUser.user_id, request.body)
+    .then((result) => {
+      if (!result.ok) {
+        response.status(result.statusCode).json({ error: result.error });
+        return;
+      }
+      response.status(result.statusCode).json({ accountId: result.accountId, status: result.status });
+    })
+    .catch(next);
 });
 
 app.get("/api/trader/accounts/:accountId/positions", requireTrader, (request, response, next) => {

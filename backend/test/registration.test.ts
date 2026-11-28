@@ -48,6 +48,12 @@ test("accepts only MetaTrader account registrations", () => {
   }).success, false);
 });
 
+test("allows a profile-only registration without inventing trading account data", () => {
+  const { account: _account, ...profileOnly } = registration;
+  const parsed = registrationSchema.parse(profileOnly);
+  assert.equal(parsed.account, undefined);
+});
+
 test("trader login accepts either an email address or a username", () => {
   assert.equal(traderLoginSchema.safeParse({ identity: "ayaan@example.com", password: "password" }).success, true);
   assert.equal(traderLoginSchema.safeParse({ identity: "ayaan_trader", password: "password" }).success, true);

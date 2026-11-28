@@ -20,6 +20,34 @@ type RegistrationAccount = {
   showBalance: boolean;
 };
 
+const registrationFieldLabels: Record<string, string> = {
+  fullName: "Full name",
+  username: "Username",
+  email: "Email address",
+  phone: "Phone number",
+  country: "Country",
+  profilePicture: "Profile picture",
+  password: "Password",
+  consent: "Consent",
+  "account.brokerName": "Broker name",
+  "account.server": "Broker server",
+  "account.accountNumber": "Account Login ID",
+  "account.investorPassword": "Investor Password"
+};
+
+function registrationIssuesMessage(issues: unknown) {
+  if (!Array.isArray(issues)) return "";
+  const details = issues.flatMap((issue) => {
+    if (typeof issue !== "object" || issue === null || !("message" in issue) || typeof issue.message !== "string") return [];
+    const path = "path" in issue && Array.isArray(issue.path)
+      ? issue.path.filter((part: unknown): part is string => typeof part === "string").join(".")
+      : "";
+    const label = registrationFieldLabels[path] ?? (path || "Registration details");
+    return [`${label}: ${issue.message}`];
+  });
+  return details.join("; ");
+}
+
 const api = async <T,>(path: string): Promise<T> => {
   const response = await fetch(path, { credentials: "include" });
   if (!response.ok) throw new Error(`Request failed (${response.status})`);
@@ -235,8 +263,8 @@ function Register() {
   }
 
   async function finishRegistration() {
-    if (!profile || !accountDetails) {
-      setRegistrationError("Complete the profile and account steps first.");
+    if (!profile) {
+      setRegistrationError("Complete your profile before saving.");
       return;
     }
     setIsSubmitting(true);
@@ -249,14 +277,18 @@ function Register() {
           ...profile,
           password,
           consent: true,
-          account: connectOnRegistration && investorPassword && metaApiStatus?.configured
-            ? { ...accountDetails, investorPassword }
-            : accountDetails
+          ...(accountDetails ? {
+            account: connectOnRegistration && investorPassword && metaApiStatus?.configured
+              ? { ...accountDetails, investorPassword }
+              : accountDetails
+          } : {})
         })
       });
       const result = await response.json() as Record<string, unknown>;
       if (!response.ok) {
-        throw new Error(typeof result.error === "string" ? result.error : "Registration could not be completed.");
+        const error = typeof result.error === "string" ? result.error : "Registration could not be completed.";
+        const details = registrationIssuesMessage(result.issues);
+        throw new Error(details ? `${error} ${details}` : error);
       }
       if (typeof result.id !== "string") {
         throw new Error("The server returned an invalid registration response.");
@@ -278,23 +310,23 @@ function Register() {
   }
 
   return <main className="register-page">
-    <div className="register-heading"><div><p className="eyebrow">Trader onboarding · Demo</p><h1>Create your trader profile</h1><p>Set up your public ranking profile. You can connect verified performance after registration.</p></div><Link className="text-link" to="/">← Back to rankings</Link></div>
+    <div className="register-heading"><div><p className="eyebrow">Trader onboarding · Profile setup</p><h1>Create your trader profile</h1><p>Set up your profile now and connect provider-verified performance when you have a Real account.</p></div><Link className="text-link" to="/">← Back to rankings</Link></div>
     <div className="registration-layout">
       <section className="panel registration-panel">
         <div className="registration-steps" aria-label="Registration steps">
           {[["1", "Profile"], ["2", "Trading account"], ["3", "Review"]].map(([number, label], index) => <div className={`registration-step ${step === index + 1 ? "current" : ""} ${step > index + 1 ? "complete" : ""}`} key={number}><span>{step > index + 1 ? "✓" : number}</span>{label}</div>)}
         </div>
-        {submitted ? <div className="registration-result" role="status"><span className="result-icon"><Icon>{connectionStatus === "connecting" ? "sync" : "check_circle"}</Icon></span><h2>Registration received</h2><p>Your profile is saved. {emailConfirmationRequired ? "Check your email to confirm your address. " : ""}Account connection status: <b>{connectionStatusLabel(connectionStatus)}</b>. Registration was not blocked by connection availability. Keep your registration reference: <code>{registeredId}</code>.</p><Link className="button button-primary" to="/dashboard">Trading account settings</Link></div> : <>
+        {submitted ? <div className="registration-result" role="status"><span className="result-icon"><Icon>{connectionStatus === "connecting" ? "sync" : "check_circle"}</Icon></span><h2>Registration received</h2><p>Your profile is saved. {emailConfirmationRequired ? "Check your email to confirm your address. " : ""}{accountDetails ? <>Account connection status: <b>{connectionStatusLabel(connectionStatus)}</b>. Registration was not blocked by connection availability.</> : "No trading account or trading statistics were created. Connect a Verified Real account later to appear in rankings."} Keep your registration reference: <code>{registeredId}</code>.</p><Link className="button button-primary" to="/dashboard">Trading account settings</Link></div> : <>
           {step === 1 && <form className="registration-form" onSubmit={continueProfile}>
             <div className="form-section-title"><span>01</span><div><h2>Your public profile</h2><p>These details identify your trader profile.</p></div></div>
             <div className="form-grid">
-              <label>Full name<input name="fullName" autoComplete="name" defaultValue={profile?.fullName ?? ""} required placeholder="Your full name" /></label>
-              <label>Username<input name="username" autoComplete="username" defaultValue={profile?.username ?? ""} required minLength={3} maxLength={32} pattern="[a-zA-Z0-9._-]+" title="Use 3–32 letters, numbers, dots, underscores, or hyphens." placeholder="Choose a unique username" /></label>
-              <label>Email address<input name="email" type="email" autoComplete="email" defaultValue={profile?.email ?? ""} required placeholder="you@example.com" /></label>
-              <label>Phone number<input name="phone" type="tel" autoComplete="tel" defaultValue={profile?.phone ?? ""} required minLength={7} maxLength={24} pattern="[+]?[0-9() -]{7,24}" title="Enter a valid phone number." placeholder="+252 63 000 0000" /></label>
+              <label>Full name<input name="fullName" autoComplete="name" defaultValue={profile?.fullName ?? ""} required minLength={2} maxLength={100} placeholder="Your full name" /></label>
+              <label>Username<input name="username" autoComplete="username" defaultValue={profile?.username ?? ""} required minLength={3} maxLength={32} pattern="[a-zA-Z0-9._\x2D]+" title="Use 3–32 letters, numbers, dots, underscores, or hyphens." placeholder="Choose a unique username" /></label>
+              <label>Email address<input name="email" type="email" autoComplete="email" defaultValue={profile?.email ?? ""} required maxLength={254} placeholder="you@example.com" /></label>
+              <label>Phone number<input name="phone" type="tel" autoComplete="tel" defaultValue={profile?.phone ?? ""} required minLength={7} maxLength={24} pattern="(?=.*[0-9])[+]?[0-9() -]{7,24}" title="Enter a valid phone number containing at least one digit." placeholder="+252 63 000 0000" /></label>
               <label>Country<input name="country" autoComplete="country-name" defaultValue={profile?.country ?? ""} required minLength={2} maxLength={56} placeholder="e.g. Somalia" /></label>
               <label>Profile picture<input name="profilePicture" type="file" accept="image/jpeg,image/png,image/webp" required={!profilePicture} onChange={chooseProfilePicture} /><small>JPEG, PNG, or WebP · maximum 512 KB</small>{profilePicture && <img className="profile-picture-preview" src={profilePicture} alt="Profile picture preview" />}</label>
-              <label>Create website password<PasswordInput name="password" autoComplete="new-password" minLength={10} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 10 characters" /></label>
+              <label>Create website password<PasswordInput name="password" autoComplete="new-password" minLength={10} maxLength={128} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 10 characters" /></label>
               <label>Confirm password<PasswordInput name="confirmPassword" autoComplete="new-password" minLength={10} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Enter it again" /></label>
             </div>
             {formError && <p className="form-error" role="alert">{formError}</p>}
@@ -302,23 +334,23 @@ function Register() {
             <div className="form-actions"><span>Next: account details</span><button className="button button-primary" type="submit">Continue <Icon>arrow_forward</Icon></button></div>
           </form>}
           {step === 2 && <form className="registration-form" onSubmit={continueAccount}>
-            <div className="form-section-title"><span>02</span><div><h2>Trading account information</h2><p>Enter your MT4/MT5 account details. Account type is determined by the broker, never selected here.</p></div></div>
+            <div className="form-section-title"><span>02</span><div><h2>Trading account information</h2><p>Enter your MT4/MT5 account details, or skip this step until you have a Real account. Account type is determined by the broker, never selected here.</p></div></div>
             <div className="form-grid">
               <label>Trading platform<select name="platform" defaultValue="MT5"><option>MT4</option><option>MT5</option></select></label>
-              <label>Broker name<input name="brokerName" list="broker-options" required placeholder="e.g. Exness, IC Markets" /><datalist id="broker-options"><option value="Exness" /><option value="IC Markets" /><option value="Pepperstone" /><option value="XM" /><option value="FXTM" /></datalist></label>
+              <label>Broker name<input name="brokerName" list="broker-options" required minLength={2} maxLength={80} placeholder="e.g. Exness, IC Markets" /><datalist id="broker-options"><option value="Exness" /><option value="IC Markets" /><option value="Pepperstone" /><option value="XM" /><option value="FXTM" /></datalist></label>
               <label>Account Login ID<input name="accountNumber" required inputMode="numeric" pattern="[0-9]{4,20}" placeholder="4–20 digits" /></label>
-              <label>Broker server<input name="server" required placeholder="Exact server name" /></label>
+              <label>Broker server<input name="server" required minLength={2} maxLength={120} placeholder="Exact server name" /></label>
               <label className="full-span">Investor Password (Optional – Read-Only Access)<PasswordInput name="investorPassword" autoComplete="off" maxLength={256} value={investorPassword} onChange={(event) => setInvestorPassword(event.target.value)} aria-describedby="investor-password-help" /><small id="investor-password-help">Enter your MT4/MT5 Investor Password to securely connect your trading account and retrieve its available balance, equity, trading history, and performance statistics. This access is intended for read-only monitoring and does not authorize trading or withdrawals.</small></label>
               <div className={`secure-connect full-span ${metaApiStatus && !metaApiStatus.configured ? "integration-unavailable" : ""}`} aria-live="polite"><Icon>{metaApiStatus?.configured ? "verified_user" : "info"}</Icon><div><b>{metaApiStatus ? metaApiStatus.configured ? "MetaApi integration configured" : "Integration Not Configured" : "Checking MetaApi integration status…"}</b><p>{metaApiStatus?.message ?? "Checking MetaApi integration status…"}</p></div></div>
             </div>
             <label className="toggle-row"><input name="showBalance" type="checkbox" checked={showBalance} onChange={(event) => setShowBalance(event.target.checked)} /><span><b>Show balance publicly</b><small>When off, the public profile shows performance percentages only.</small></span><span className={`toggle ${showBalance ? "on" : ""}`} aria-hidden="true"><i /></span></label>
             {registrationError && <p className="form-error" role="alert">{registrationError}</p>}
-            <div className="form-actions"><button className="button button-light" onClick={() => setStep(1)} type="button">Back</button><button className="button button-primary" type="submit" name="connectionIntent" value="connect">Connect Trading Account <Icon>link</Icon></button><button className="button button-light" type="submit" name="connectionIntent" value="later">Connect Later <Icon>arrow_forward</Icon></button></div>
+            <div className="form-actions"><button className="button button-light" onClick={() => setStep(1)} type="button">Back</button><button className="button button-primary" type="submit" name="connectionIntent" value="connect">Connect Trading Account <Icon>link</Icon></button><button className="button button-light" type="submit" name="connectionIntent" value="later">Connect Later <Icon>arrow_forward</Icon></button><button className="text-link" type="button" onClick={() => { setAccountDetails(null); setConnectOnRegistration(false); setInvestorPassword(""); setRegistrationError(""); setStep(3); }}>I don't have a real account yet</button></div>
           </form>}
           {step === 3 && <div className="registration-form">
             <div className="form-section-title"><span>03</span><div><h2>Review &amp; finish</h2><p>Review the profile and account details before saving.</p></div></div>
-            <div className="review-list"><p><Icon>check_circle</Icon> Your profile and account metadata will be saved in MongoDB.</p><p><Icon>lock</Icon> Your website password is stored only as a salted scrypt hash.</p><p><Icon>lock</Icon> The Investor Password is encrypted with AES-256-GCM in the backend and sent to MetaApi only when you choose Connect Trading Account. It is never returned to the browser and is removed when you disconnect.</p></div>
-            <div className="secure-connect"><Icon>{connectOnRegistration && investorPassword && metaApiStatus?.configured ? "sync" : "info"}</Icon><div><b>{connectOnRegistration && investorPassword && metaApiStatus?.configured ? "MetaApi will connect after registration" : "You can connect later"}</b><p>{connectOnRegistration && investorPassword && metaApiStatus?.configured ? "Registration completes independently; connection status will be reported separately." : metaApiStatus?.message ?? "You can finish registration without connecting a trading account."}</p></div></div>
+            <div className="review-list"><p><Icon>check_circle</Icon> Your trader profile will be saved in MongoDB.</p>{accountDetails && <p><Icon>check_circle</Icon> Your MT4/MT5 account metadata will be saved; only verified Real accounts can be ranked.</p>}<p><Icon>lock</Icon> Your website password is stored only as a salted scrypt hash.</p>{accountDetails && <p><Icon>lock</Icon> The Investor Password is encrypted with AES-256-GCM in the backend and sent to MetaApi only when you choose Connect Trading Account. It is never returned to the browser and is removed when you disconnect.</p>}</div>
+            <div className="secure-connect"><Icon>{connectOnRegistration && investorPassword && metaApiStatus?.configured ? "sync" : "info"}</Icon><div><b>{!accountDetails ? "Profile-only test registration" : connectOnRegistration && investorPassword && metaApiStatus?.configured ? "MetaApi will connect after registration" : "You can connect later"}</b><p>{!accountDetails ? "No trading account, performance metrics, or leaderboard entry will be created. Add a real MT4/MT5 account from your dashboard when available." : connectOnRegistration && investorPassword && metaApiStatus?.configured ? "Registration completes independently; connection status will be reported separately." : metaApiStatus?.message ?? "You can finish registration without connecting a trading account."}</p></div></div>
             <div className="secure-connect"><Icon>badge</Icon><div><b>Awards identity review</b><p>Government ID and payout certificates are not uploaded here. A verified, access-controlled review flow must be in place before collecting identity documents.</p></div></div>
             {registrationError && <p className="form-error" role="alert">{registrationError}</p>}
             <div className="form-actions"><button className="button button-light" onClick={() => setStep(2)} type="button">Back</button><button className="button button-primary" disabled={isSubmitting} onClick={finishRegistration} type="button">{isSubmitting ? "Saving…" : "Create account"} <Icon>check</Icon></button></div>
@@ -539,8 +571,73 @@ function TraderDashboard() {
         {canRefresh(account) && <OpenPositions accountId={account.id} accessToken={accessToken} />}
         {account.connection_status === "verified_real" && <TradingHistory accountId={account.id} accessToken={accessToken} />}
       </section>;
-    }) : <section className="panel accounts-panel"><div className="panel-heading"><div><h2>No trading accounts found</h2><p>Complete registration to add your MT4/MT5 account metadata.</p></div><Link className="button button-primary" to="/register">Register as a trader</Link></div></section>}
+    }) : <section className="panel accounts-panel">
+      <div className="panel-heading"><div><h2>No trading accounts connected</h2><p>Your profile is active, but there are no trading statistics or leaderboard entries until a Real account is verified.</p></div></div>
+      <AddTradingAccount accessToken={accessToken} onCreated={() => setReloadId((current) => current + 1)} />
+    </section>}
   </main>;
+}
+
+function AddTradingAccount({ accessToken, onCreated }: { accessToken: string; onCreated: () => void }) {
+  const [investorPassword, setInvestorPassword] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    setSaving(true);
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    try {
+      const response = await fetch("/api/trader/accounts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`
+        },
+        body: JSON.stringify({
+          type: "forex",
+          platform: fields.get("platform"),
+          brokerName: fields.get("brokerName"),
+          server: fields.get("server"),
+          accountNumber: fields.get("accountNumber"),
+          showBalance: false,
+          ...(investorPassword ? { investorPassword } : {})
+        })
+      });
+      const result = await response.json() as { status?: string; error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Could not save this trading account.");
+      setInvestorPassword("");
+      setNotice(result.status === "connecting"
+        ? "Account saved. MetaApi is verifying the Real account; no ranking is shown until verification succeeds."
+        : "Account details saved. No trading data is shown until a Real account is connected and verified.");
+      form.reset();
+      onCreated();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save this trading account.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <form className="registration-form add-account-form" onSubmit={submit}>
+    <div className="form-grid">
+      <label>Trading platform<select name="platform" defaultValue="MT5"><option>MT4</option><option>MT5</option></select></label>
+      <label>Broker name<input name="brokerName" required minLength={2} maxLength={80} placeholder="Broker name" /></label>
+      <label>Account Login ID<input name="accountNumber" required inputMode="numeric" pattern="[0-9]{4,20}" placeholder="4–20 digits" /></label>
+      <label>Broker server<input name="server" required minLength={2} maxLength={120} placeholder="Exact server name" /></label>
+      <label className="full-span">Investor Password (Optional – Read-Only Access)
+        <PasswordInput autoComplete="off" maxLength={256} value={investorPassword} onChange={(event) => setInvestorPassword(event.target.value)} />
+        <small>Never enter a master password. Demo and unverified accounts are excluded from the leaderboard.</small>
+      </label>
+    </div>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    {notice && <p className="notice" role="status">{notice}</p>}
+    <div className="form-actions"><span>Only provider-verified Real accounts qualify.</span><button className="button button-primary" type="submit" disabled={saving}>{saving ? "Saving…" : "Save account"} <Icon>save</Icon></button></div>
+  </form>;
 }
 
 function OpenPositions({ accountId, accessToken }: { accountId: string; accessToken: string }) {

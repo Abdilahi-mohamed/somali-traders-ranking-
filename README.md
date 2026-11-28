@@ -18,6 +18,13 @@ npm run dev
 
 The Next.js frontend is available at `http://localhost:5173` and proxies `/api` requests to the Express backend at `http://localhost:4000`. The backend requires Node.js 22 or newer.
 
+To run only the frontend and open it automatically in your browser:
+
+```powershell
+Set-Location frontend
+npm run web
+```
+
 Set `MONGODB_URI` and `MONGODB_DATABASE` in `backend/.env`. For a local MongoDB server, the example URI works as-is; for MongoDB Atlas, use the cluster connection string and allow the backend host in the Atlas network access list. Mongoose models use the existing collection names and create their indexes on startup, preserving existing MongoDB data. Keep the MongoDB URI, `AUTH_TOKEN_SECRET`, and MetaApi token private and backend-only; never expose or commit them.
 
 Generate a unique signing secret for each environment:
@@ -73,6 +80,8 @@ Set `ADMIN_USERNAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in `backend/.env` befo
 - `/admin` — Administrator-only database overview.
 
 Trader account and history endpoints require a valid signed bearer token and scope every account lookup to the authenticated trader. Registration requires a unique username, email, country, and an image profile picture; traders can sign in with either their email or username. Duplicate MT4/MT5 account registrations are rejected. Only the owner can change public balance visibility; hidden balances and equity are omitted from public leaderboard responses while private calculations continue. The application does not execute trades, deposits, or withdrawals, but provider-reported history includes those deal types when available. Missing metrics remain unavailable rather than being fabricated. Account status, trading history, positions, snapshots, verification audits, trader profiles, and administrators are stored in MongoDB.
+
+Traders may save a profile without a trading account while testing. That creates no account, performance data, or leaderboard entry. They can add account details from the dashboard later; only a provider-verified Real account is eligible for rankings.
 
 ## Build
 

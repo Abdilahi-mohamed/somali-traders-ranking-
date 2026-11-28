@@ -1,13 +1,26 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { evaluateAccountVerification, type ProviderAccountType, type VerificationStatus } from "./accountVerification.js";
 import { isMetaApiConfigured } from "./config.js";
 import { MetaApiRequestError, assertMetaApiAccountConnected, deployMetaApiAccount, provisionMetaApiAccount, removeMetaApiAccount, retrieveMetaApiAccountInformation, retrieveMetaApiDeals, retrieveMetaApiPositions, updateMetaApiCredentials, waitForMetaApiAccount, type MetaApiDeal, type MetaApiPosition } from "./metaApi.js";
-import { getMongoCollections, type TradingAccountDocument } from "./mongo.js";
+import { getMongoCollections, isDuplicateKeyError, type TradingAccountDocument } from "./mongo.js";
 import { encryptTradingCredential } from "./tradingCredentials.js";
 
 const connectionInputSchema = z.object({
   investorPassword: z.string().min(1).max(256)
 }).strict();
+
+export const tradingAccountSetupSchema = z.object({
+  type: z.literal("forex"),
+  platform: z.enum(["MT4", "MT5"]),
+  brokerName: z.string().trim().min(2).max(80),
+  server: z.string().trim().min(2).max(120),
+  accountNumber: z.string().trim().regex(/^\d{4,20}$/),
+  investorPassword: z.string().max(256).optional().transform((value) => value === "" ? undefined : value),
+  showBalance: z.boolean()
+}).strict();
+
+export type TradingAccountSetup = z.infer<typeof tradingAccountSetupSchema>;
 
 export type TradingAccount = Awaited<ReturnType<typeof getOwnedTradingAccount>>;
 const connectionStatuses = ["not_connected", "connecting", "connected", "verified_real", "demo_account", "contest_account", "pending_verification", "connection_failed", "integration_not_configured", "disconnected"] as const;
@@ -43,6 +56,91 @@ export function parseConnectionInput(value: unknown) {
 export async function getOwnedTradingAccount(traderId: string, accountId: string) {
   const collections = await getMongoCollections();
   return collections.trading_accounts.findOne({ id: accountId, trader_id: traderId });
+}
+
+export function createTradingAccountDocument(traderId: string, input: TradingAccountSetup, accountId = randomUUID()) {
+  const { investorPassword, ...accountFields } = input;
+  const now = new Date().toISOString();
+  return {
+    id: accountId,
+    trader_id: traderId,
+    account_type: "forex",
+    account_category: null,
+    prop_firm: null,
+    platform: accountFields.platform,
+    broker_name: accountFields.brokerName,
+    server_name: accountFields.server,
+    account_number: accountFields.accountNumber,
+    account_currency: null,
+    verification_status: "pending_verification",
+    verified_account_type: null,
+    last_synced_at: null,
+    connection_status: "not_connected",
+    metaapi_account_id: null,
+    ownership_verified: null,
+    initial_balance: null,
+    balance: null,
+    equity: null,
+    free_margin: null,
+    used_margin: null,
+    leverage: null,
+    total_pnl: null,
+    daily_pnl: null,
+    weekly_pnl: null,
+    monthly_pnl: null,
+    yearly_pnl: null,
+    total_trades: null,
+    winning_trades: null,
+    losing_trades: null,
+    win_rate: null,
+    profit_factor: null,
+    roi: null,
+    maximum_drawdown: null,
+    first_connected_at: null,
+    last_successful_sync_at: null,
+    last_sync_error: null,
+    exchange_name: null,
+    account_label: null,
+    show_balance: accountFields.showBalance,
+    encrypted_investor_password: investorPassword && isMetaApiConfigured()
+      ? encryptTradingCredential(investorPassword)
+      : null,
+    created_at: now
+  };
+}
+
+export async function addOwnedTradingAccount(traderId: string, value: unknown) {
+  const parsed = tradingAccountSetupSchema.safeParse(value);
+  if (!parsed.success) {
+    return { ok: false as const, statusCode: 400, error: "Check the MT4/MT5 account details." };
+  }
+
+  const { investorPassword } = parsed.data;
+  const account = createTradingAccountDocument(traderId, parsed.data);
+  const accountId = account.id;
+  const collections = await getMongoCollections();
+  try {
+    await collections.trading_accounts.insertOne(account);
+  } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      return { ok: false as const, statusCode: 409, error: "This MT4/MT5 account has already been registered." };
+    }
+    throw error;
+  }
+
+  let connectionStatus: ConnectionStatus;
+  if (investorPassword && isMetaApiConfigured()) {
+    connectionStatus = "connecting";
+    await updateOwnedAccount(traderId, accountId, { connection_status: connectionStatus });
+    startTradingAccountConnection(traderId, accountId, investorPassword);
+  } else if (investorPassword) {
+    connectionStatus = "integration_not_configured";
+    await updateOwnedAccount(traderId, accountId, { connection_status: connectionStatus });
+  } else {
+    connectionStatus = isMetaApiConfigured() ? "not_connected" : "integration_not_configured";
+  }
+
+  return { ok: true as const, statusCode: 201, accountId, status: connectionStatus };
 }
 
 async function updateOwnedAccount(traderId: string, accountId: string, values: {
