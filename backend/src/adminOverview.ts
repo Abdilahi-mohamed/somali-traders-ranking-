@@ -1,4 +1,5 @@
 import { isMetaApiConfigured } from "./config.js";
+import { listDemoLeaderboardEntries } from "./demoLeaderboard.js";
 import { getMongoCollections } from "./mongo.js";
 
 const pendingStatuses = ["not_connected", "connecting", "connected", "pending_verification", "integration_not_configured"];
@@ -21,7 +22,7 @@ function accountStatus(connectionStatus: string) {
 
 export async function getAdminOverview() {
   const collections = await getMongoCollections();
-  const [registeredTraders, rows] = await Promise.all([
+  const [registeredTraders, rows, profiles, demoEntries] = await Promise.all([
     collections.trader_profiles.countDocuments(),
     collections.trading_accounts.find().project({
       id: 1,
@@ -39,14 +40,20 @@ export async function getAdminOverview() {
       roi: 1,
       maximum_drawdown: 1,
       last_sync_error: 1
-    }).toArray()
+    }).toArray(),
+    collections.trader_profiles.find().project({
+      user_id: 1,
+      username: 1,
+      full_name: 1,
+      trading_alias: 1,
+      email: 1,
+      country: 1,
+      region: 1,
+      leaderboard_banned_at: 1,
+      created_at: 1
+    }).sort({ created_at: -1 }).toArray(),
+    listDemoLeaderboardEntries()
   ]);
-  const traderIds = [...new Set(rows.map((account) => account.trader_id))];
-  const profiles = traderIds.length
-    ? await collections.trader_profiles.find({ user_id: { $in: traderIds } })
-      .project({ user_id: 1, full_name: 1, trading_alias: 1, email: 1, country: 1, region: 1 })
-      .toArray()
-    : [];
   const profilesById = new Map(profiles.map((profile) => [profile.user_id, profile]));
   const freshnessLimit = Date.now() - 30 * 60 * 1000;
   const verifiedTraders = new Set(rows.filter((account) =>
@@ -67,6 +74,15 @@ export async function getAdminOverview() {
     pendingVerifications,
     flaggedAccounts,
     synchronizationEnabled: isMetaApiConfigured(),
+    demoEntries,
+    traders: profiles.map((profile) => ({
+      id: profile.user_id,
+      username: profile.username ?? profile.trading_alias ?? profile.full_name,
+      name: profile.trading_alias || profile.full_name,
+      country: profile.country ?? profile.region ?? "—",
+      email: profile.email,
+      banned: Boolean(profile.leaderboard_banned_at)
+    })),
     accounts: rows.map((account) => {
       const profile = profilesById.get(account.trader_id);
       return {
@@ -87,4 +103,18 @@ export async function getAdminOverview() {
       };
     })
   };
+}
+
+export async function setLeaderboardBan(userId: string, banned: boolean) {
+  const profiles = (await getMongoCollections()).trader_profiles;
+  const result = banned
+    ? await profiles.updateOne(
+      { user_id: userId },
+      { $set: { leaderboard_banned_at: new Date().toISOString() } }
+    )
+    : await profiles.updateOne(
+      { user_id: userId },
+      { $unset: { leaderboard_banned_at: 1 } }
+    );
+  return result.matchedCount > 0;
 }

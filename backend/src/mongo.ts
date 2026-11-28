@@ -18,6 +18,7 @@ export interface TraderProfileDocument {
   social_profile?: string;
   profile_picture_data?: string;
   profile_picture_type?: string;
+  leaderboard_banned_at?: string;
   status: string;
   consent_at: string;
   created_at: string;
@@ -72,9 +73,21 @@ export interface TradingAccountDocument {
 export interface AdminUserDocument {
   user_id: string;
   username: string;
-  email: string;
+  email?: string;
   password_hash: string;
   created_at: string;
+  setup_owner?: string;
+}
+
+export interface LeaderboardDemoEntryDocument {
+  id: string;
+  kind: "sample" | "seed_marker";
+  seeded?: boolean;
+  name?: string;
+  username?: string;
+  country?: string;
+  platform?: string;
+  account?: string;
 }
 
 interface TradingHistoryDocument {
@@ -250,6 +263,7 @@ type MongoCollections = {
   trading_account_snapshots: MongooseCollection<TradingAccountSnapshotDocument>;
   trading_account_verification_audit: MongooseCollection<TradingAccountVerificationAuditDocument>;
   admin_users: MongooseCollection<AdminUserDocument>;
+  leaderboard_demo_entries: MongooseCollection<LeaderboardDemoEntryDocument>;
 };
 
 let connection: Connection | undefined;
@@ -315,6 +329,7 @@ export async function getMongoCollections(): Promise<MongoCollections> {
       social_profile: String,
       profile_picture_data: String,
       profile_picture_type: String,
+      leaderboard_banned_at: String,
       status: { type: String, required: true },
       consent_at: { type: String, required: true },
       created_at: { type: String, required: true },
@@ -455,13 +470,27 @@ export async function getMongoCollections(): Promise<MongoCollections> {
     const adminUserSchema = new mongoose.Schema<AdminUserDocument>({
       user_id: { type: String, required: true },
       username: { type: String, required: true },
-      email: { type: String, required: true },
+      email: String,
       password_hash: { type: String, required: true },
-      created_at: { type: String, required: true }
+      created_at: { type: String, required: true },
+      setup_owner: String
     }, schemaOptions);
     adminUserSchema.index({ user_id: 1 }, { unique: true });
     adminUserSchema.index({ username: 1 }, { unique: true, collation: { locale: "en", strength: 2 } });
     adminUserSchema.index({ email: 1 }, { unique: true, collation: { locale: "en", strength: 2 } });
+    adminUserSchema.index({ setup_owner: 1 }, { unique: true, partialFilterExpression: { setup_owner: { $exists: true } } });
+
+    const leaderboardDemoEntrySchema = new mongoose.Schema<LeaderboardDemoEntryDocument>({
+      id: { type: String, required: true },
+      kind: { type: String, required: true, enum: ["sample", "seed_marker"] },
+      seeded: Boolean,
+      name: String,
+      username: String,
+      country: String,
+      platform: String,
+      account: String
+    }, schemaOptions);
+    leaderboardDemoEntrySchema.index({ id: 1 }, { unique: true });
 
     const collections: MongoCollections = {
       trader_profiles: new MongooseCollection(connection.model<TraderProfileDocument>("TraderProfile", traderProfileSchema, "trader_profiles")),
@@ -470,7 +499,8 @@ export async function getMongoCollections(): Promise<MongoCollections> {
       trading_open_positions: new MongooseCollection(connection.model<TradingOpenPositionDocument>("TradingOpenPosition", openPositionSchema, "trading_open_positions")),
       trading_account_snapshots: new MongooseCollection(connection.model<TradingAccountSnapshotDocument>("TradingAccountSnapshot", snapshotsSchema, "trading_account_snapshots")),
       trading_account_verification_audit: new MongooseCollection(connection.model<TradingAccountVerificationAuditDocument>("TradingAccountVerificationAudit", verificationAuditSchema, "trading_account_verification_audit")),
-      admin_users: new MongooseCollection(connection.model<AdminUserDocument>("AdminUser", adminUserSchema, "admin_users"))
+      admin_users: new MongooseCollection(connection.model<AdminUserDocument>("AdminUser", adminUserSchema, "admin_users")),
+      leaderboard_demo_entries: new MongooseCollection(connection.model<LeaderboardDemoEntryDocument>("LeaderboardDemoEntry", leaderboardDemoEntrySchema, "leaderboard_demo_entries"))
     };
 
     await Promise.all(Object.values(collections).map(({ model }) => model.createIndexes()));

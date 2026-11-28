@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
-    "test": "node --import tsx --test test/accountVerification.test.ts test/authTokens.test.ts test/registration.test.ts test/tradingCredentials.test.ts test/tradingMetrics.test.ts test/publicLeaderboard.test.ts",
+    "test": "node --import tsx --test test/accountVerification.test.ts test/adminAuth.test.ts test/authTokens.test.ts test/registration.test.ts test/tradingCredentials.test.ts test/tradingMetrics.test.ts test/publicLeaderboard.test.ts",
     "start": "node dist/server.js"
   },
   "dependencies": {

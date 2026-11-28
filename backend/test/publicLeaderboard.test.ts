@@ -44,3 +44,8 @@ test("public summary returns monetary values only when the owner enables visibil
   assert.equal(summary?.balance, 12345);
   assert.equal(summary?.equity, 12600);
 });
+
+test("banned traders are excluded from the public leaderboard", () => {
+  const summary = toPublicTraderSummary(account, { ...profile, leaderboard_banned_at: "2026-11-28T00:00:00.000Z" });
+  assert.equal(summary, null);
+});

@@ -18,7 +18,7 @@ npm run dev
 
 The Next.js frontend is available at `http://localhost:5173` and proxies `/api` requests to the Express backend at `http://localhost:4000`. The backend requires Node.js 22 or newer.
 
-To run only the frontend and open it automatically in your browser:
+To start the backend and frontend together and open the site automatically in your browser:
 
 ```powershell
 Set-Location frontend
@@ -33,7 +33,7 @@ Generate a unique signing secret for each environment:
 node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 ```
 
-Set the output as `AUTH_TOKEN_SECRET`. Trader passwords are stored as salted scrypt hashes, and API sessions are HMAC-signed and expire after seven days. Configure `ADMIN_USERNAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` together on the first startup to provision an administrator; use a strong password of at least 12 characters. These values only create the admin if that username does not already exist. There is no default admin account.
+Set the output as `AUTH_TOKEN_SECRET`. Trader and administrator passwords are stored as salted scrypt hashes, and API sessions are HMAC-signed and expire after seven days. In development, the first administrator can be registered at `/admin/login` with a username and a password of at least 12 characters. Registration closes as soon as an administrator exists. In production, provision the administrator with `ADMIN_USERNAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`; public first-admin registration is disabled by default. Only enable `ADMIN_REGISTRATION_ENABLED=true` if first-time setup is protected by restricted network access. There is no default admin account.
 
 Set `TRADING_CREDENTIAL_KEY` in `backend/.env` to a separate, persistent 32-byte key encoded as Base64:
 
@@ -69,7 +69,7 @@ Account history and performance snapshots are synchronized by a 15-minute in-pro
 
 ### Provision a Super Admin
 
-Set `ADMIN_USERNAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in `backend/.env` before the first backend startup. Open `/admin/login` and sign in with those credentials. The server verifies the signed session and MongoDB admin record for every protected admin API request.
+For local development, open `/admin/login` and create the first administrator using a username and matching password/confirmation (12 characters minimum). The one-time registration becomes unavailable after the account is created. For production, set `ADMIN_USERNAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in `backend/.env` before the first backend startup, then sign in at `/admin/login`. The server verifies the signed session and MongoDB admin record for every protected admin API request.
 
 ## Routes
 
