@@ -545,3 +545,501 @@ select:focus-visible {
     grid-column: 1;
   }
 }
+
+html.dark {
+  color-scheme: dark;
+  --ink: #dce2f7;
+  --muted: #9aa6bd;
+  --green: #5de6ff;
+  --green-dark: #a2eeff;
+  --green-soft: #153342;
+  --surface: #141b2b;
+  --line: #2e3545;
+  --soft: #191f2f;
+  --shadow: 0 12px 32px rgba(0, 0, 0, .24);
+  --brand-green: #6d4aff;
+  --brand-mint: #5de6ff;
+  --brand-pale: #a2eeff;
+  --navy: #070e1d;
+  --profit: #4ade80;
+  --loss: #ff8a80;
+  --warning: #ffcc80;
+}
+
+html.dark body {
+  background: #0c1322;
+  color: var(--ink);
+}
+
+html.dark .topbar,
+html.dark .portal-header {
+  background: rgba(7, 14, 29, .92);
+  border-color: #232a3a;
+  color: var(--ink);
+}
+
+html.dark .brand-mark,
+html.dark .button-primary {
+  background: #6d4aff;
+  color: #fff;
+}
+
+html.dark .button-primary:hover {
+  background: #5937dc;
+}
+
+html.dark .topnav a,
+html.dark .portal-nav a {
+  color: #aeb8cc;
+}
+
+html.dark .topnav a:hover,
+html.dark .portal-nav a:hover,
+html.dark .topnav a.active,
+html.dark .portal-nav a.active {
+  background: #232a3a;
+  color: #dce2f7;
+}
+
+html.dark .live-pill,
+html.dark .status-tag,
+html.dark .auth-badge {
+  background: #153342;
+  color: #5de6ff;
+}
+
+html.dark .live-pill i,
+html.dark .pulse-dot {
+  background: #5de6ff;
+  box-shadow: 0 0 0 4px rgba(93, 230, 255, .16);
+}
+
+html.dark .button-light,
+html.dark .filter-main select,
+html.dark .searchbox,
+html.dark .segmented,
+html.dark .filter-tabs,
+html.dark .table-footer button,
+html.dark .profile-menu-button,
+html.dark .profile-close-button {
+  background: #232a3a;
+  color: #dce2f7;
+}
+
+html.dark .button-light:hover,
+html.dark .profile-menu-button:hover,
+html.dark .profile-close-button:hover {
+  background: #2e3545;
+}
+
+html.dark .button-lime {
+  background: #5de6ff;
+  color: #07131d;
+}
+
+html.dark .button-glass {
+  color: #dce2f7;
+}
+
+html.dark .hero {
+  background: #141b2b;
+  border: 1px solid #2e3545;
+  box-shadow: var(--shadow);
+}
+
+html.dark .ranking-hero {
+  border-color: #2e3545;
+  background: #141b2b;
+  box-shadow: var(--shadow);
+}
+
+html.dark .ranking-hero .eyebrow {
+  color: #5de6ff;
+}
+
+html.dark .ranking-hero-copy>p:not(.eyebrow) {
+  color: #c9c4d9;
+}
+
+html.dark .hero:before {
+  opacity: .035;
+}
+
+html.dark .award-badge,
+html.dark .countdown,
+html.dark .hero-stat {
+  background: #1c2536;
+  border-color: #2e3545;
+  color: #c9c4d9;
+}
+
+html.dark .light-eyebrow,
+html.dark .award-badge .icon,
+html.dark .stat-label .icon {
+  color: #5de6ff;
+}
+
+html.dark .hero-copy,
+html.dark .hero-stat>span:last-child,
+html.dark .countdown {
+  color: #aeb8cc;
+}
+
+html.dark .countdown b,
+html.dark .hero-stat>b {
+  color: #dce2f7;
+}
+
+html.dark .filter-panel,
+html.dark .table-card,
+html.dark .spotlight,
+html.dark .trust-strip,
+html.dark .panel,
+html.dark .metric-card,
+html.dark .admin-title,
+html.dark .registration-panel,
+html.dark .registration-form,
+html.dark .registration-aside,
+html.dark .registration-steps,
+html.dark .registration-section,
+html.dark .form-section,
+html.dark .review-list,
+html.dark .secure-connect,
+html.dark .profile-modal,
+html.dark .profile-menu {
+  background: #141b2b;
+  border-color: #2e3545;
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+html.dark .table-heading,
+html.dark .leader-table th,
+html.dark .admin-table th {
+  background: #191f2f;
+  color: #aeb8cc;
+  border-color: #2e3545;
+}
+
+html.dark .leader-table td,
+html.dark .admin-table td,
+html.dark .account-row {
+  border-color: #252e40;
+  color: #dce2f7;
+}
+
+html.dark .leader-table tbody tr:hover,
+html.dark .leader-table tbody tr.row-selected {
+  background: #1c2a3b;
+}
+
+html.dark .rank,
+html.dark .avatar,
+html.dark .metric-icon,
+html.dark .trust-icon,
+html.dark .platform-square {
+  background: #232a3a;
+  color: #5de6ff;
+}
+
+html.dark .rank-mustafa {
+  background: #57451e;
+  color: #ffdc80;
+}
+
+html.dark .person-cell b .icon,
+html.dark .sync-status .icon,
+html.dark .spotlight-person h2 .icon,
+html.dark .profile-name-button:hover,
+html.dark .profile-name-button:focus-visible,
+html.dark .footer a:hover {
+  color: #5de6ff;
+}
+
+html.dark .score,
+html.dark .chip.active-chip {
+  background: #153342;
+  color: #5de6ff;
+}
+
+html.dark .chip,
+html.dark .strategy-tags span,
+html.dark .segmented button,
+html.dark .filter-tabs button {
+  background: #232a3a;
+  color: #aeb8cc;
+}
+
+html.dark .segmented button.selected,
+html.dark .filter-tabs button.active {
+  background: #34304f;
+  color: #c9bfff;
+  box-shadow: none;
+}
+
+html.dark .searchbox input,
+html.dark .filter-main select,
+html.dark input,
+html.dark select,
+html.dark textarea {
+  color: #dce2f7;
+}
+
+html.dark .searchbox input::placeholder,
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #77839b;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea,
+html.dark .profile-edit-form input,
+html.dark .form-grid input,
+html.dark .form-grid select,
+html.dark .form-grid textarea {
+  border-color: #3a4356;
+  background: #0f1727;
+}
+
+html.dark .filter-main select option {
+  background: #141b2b;
+  color: #dce2f7;
+}
+
+html.dark .spotlight-metrics,
+html.dark .profile-metrics {
+  border-color: #2e3545;
+  background: #2e3545;
+}
+
+html.dark .profile-metrics>div {
+  background: #191f2f;
+}
+
+html.dark .chart-box,
+html.dark .proof,
+html.dark .telemetry,
+html.dark .registration-step,
+html.dark .form-section-title>span {
+  background: #191f2f;
+}
+
+html.dark .chart-box,
+html.dark .proof,
+html.dark .telemetry {
+  border: 1px solid #2e3545;
+}
+
+html.dark .gridline {
+  stroke: #343c4d;
+}
+
+html.dark .spotlight-metrics span {
+  border-color: #2e3545;
+}
+
+html.dark .spotlight-metrics small,
+html.dark .metric-title,
+html.dark .subtle,
+html.dark .eyebrow,
+html.dark .text-link,
+html.dark .profile-edit-form>label {
+  color: #aeb8cc;
+}
+
+html.dark .table-footer,
+html.dark .footer,
+html.dark .demo-caption,
+html.dark .demo-preview-note {
+  color: #9aa6bd;
+}
+
+html.dark .footer {
+  border-color: #2e3545;
+}
+
+html.dark .broker-list b,
+html.dark .season-chip {
+  background: #153342;
+  color: #5de6ff;
+}
+
+html.dark .season-banner {
+  background: #141b2b;
+  border: 1px solid #2e3545;
+}
+
+html.dark .season-kpis span {
+  background: #1c2536;
+  color: #aeb8cc;
+}
+
+html.dark .season-kpis b {
+  color: #dce2f7;
+}
+
+html.dark .status-tag.pending {
+  background: #382d1a;
+  color: #ffcc80;
+}
+
+html.dark .status-tag.flagged {
+  background: #3d252b;
+  color: #ff8a80;
+}
+
+html.dark .notice,
+html.dark .form-error,
+html.dark .error-notice {
+  background: #3d252b;
+  border-color: #62343a;
+  color: #ffb4ab;
+}
+
+html.dark .registration-aside {
+  background: #070e1d;
+}
+
+html.dark .registration-step.active,
+html.dark .registration-step.completed,
+html.dark .registration-step.current,
+html.dark .registration-step.complete,
+html.dark .form-section-title>span {
+  color: #c9bfff;
+}
+
+html.dark .registration-step>span {
+  background: #232a3a;
+  color: #aeb8cc;
+}
+
+html.dark .registration-step.current>span,
+html.dark .registration-step.complete>span {
+  background: #6d4aff;
+  color: #fff;
+}
+
+html.dark .form-grid>label,
+html.dark .form-field legend,
+html.dark .toggle-row b,
+html.dark .review-list p,
+html.dark .profile-owner-details h3 {
+  color: #dce2f7;
+}
+
+html.dark .form-field,
+html.dark .account-kind-tabs button {
+  border-color: #3a4356;
+  background: #191f2f;
+  color: #aeb8cc;
+}
+
+html.dark .account-kind-tabs button.selected {
+  border-color: #6d4aff;
+  background: #282343;
+  color: #c9bfff;
+}
+
+html.dark .secure-connect {
+  background: #153342;
+  border-color: #276173;
+  color: #5de6ff;
+}
+
+html.dark .secure-connect p,
+html.dark .registration-aside>p,
+html.dark .registration-aside li,
+html.dark .aside-note {
+  color: #c5cede;
+}
+
+html.dark .registration-aside .aside-icon {
+  background: #232a3a;
+  color: #5de6ff;
+}
+
+html.dark .registration-result p,
+html.dark .registration-result .form-actions>span,
+html.dark .form-actions>span,
+html.dark .consent-row,
+html.dark .toggle-row small,
+html.dark .form-grid>label small {
+  color: #9aa6bd;
+}
+
+html.dark .result-icon {
+  background: #382d1a;
+  color: #ffcc80;
+}
+
+html.dark .toggle {
+  background: #3a4356;
+}
+
+html.dark .toggle.on {
+  background: #6d4aff;
+}
+
+html.dark .admin-login-note {
+  color: #9aa6bd;
+}
+
+html.dark .progress {
+  background: #2e3545;
+}
+
+html.dark .progress i {
+  background: #5de6ff;
+}
+
+html.dark .check-list li>.icon,
+html.dark .certified,
+html.dark .proof>b {
+  color: #5de6ff;
+}
+
+html.dark .certified {
+  background: #153342;
+}
+
+html.dark .profile-modal-backdrop {
+  background: rgba(3, 7, 16, .78);
+}
+
+html.dark .profile-menu {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .42);
+}
+
+html.dark .profile-menu button {
+  color: #dce2f7;
+}
+
+html.dark .profile-menu button:hover {
+  background: #232a3a;
+  color: #5de6ff;
+}
+
+html.dark .profile-edit-form input {
+  color: #dce2f7;
+}
+
+html.dark .demo-only-tag {
+  border-color: #276173;
+  background: #153342;
+  color: #5de6ff;
+}
+
+html.dark .demo-preview-card,
+html.dark .demo-moderation-panel {
+  border-color: #2e3545;
+}
+
+html.dark button:focus-visible,
+html.dark a:focus-visible,
+html.dark input:focus-visible,
+html.dark select:focus-visible,
+html.dark textarea:focus-visible {
+  outline: 2px solid #5de6ff;
+  outline-offset: 2px;
+}
