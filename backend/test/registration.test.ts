@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { registrationSchema } from "../src/registration.js";
 import { traderLoginSchema } from "../src/traderAuth.js";
+import { traderProfileUpdateSchema } from "../src/traderProfile.js";
 
 const profilePicture = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2cAAAAASUVORK5CYII=";
 
@@ -58,4 +59,27 @@ test("trader login accepts either an email address or a username", () => {
   assert.equal(traderLoginSchema.safeParse({ identity: "ayaan@example.com", password: "password" }).success, true);
   assert.equal(traderLoginSchema.safeParse({ identity: "ayaan_trader", password: "password" }).success, true);
   assert.equal(traderLoginSchema.safeParse({ identity: "bad username", password: "password" }).success, false);
+});
+
+test("validates and normalizes trader profile updates", () => {
+  const parsed = traderProfileUpdateSchema.parse({
+    fullName: "Ayaan Trader",
+    username: "Ayaan_Updated",
+    email: "ayaan@example.com",
+    phone: "+252 63 000 0000",
+    country: "Somalia"
+  });
+  assert.equal(parsed.username, "ayaan_updated");
+  assert.equal(parsed.profilePicture, undefined);
+});
+
+test("rejects account or authentication fields in profile updates", () => {
+  assert.equal(traderProfileUpdateSchema.safeParse({
+    fullName: "Ayaan Trader",
+    username: "ayaan",
+    email: "ayaan@example.com",
+    phone: "+252 63 000 0000",
+    country: "Somalia",
+    userId: "another-trader"
+  }).success, false);
 });

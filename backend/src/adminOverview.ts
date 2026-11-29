@@ -49,7 +49,6 @@ export async function getAdminOverview() {
       email: 1,
       country: 1,
       region: 1,
-      leaderboard_banned_at: 1,
       created_at: 1
     }).sort({ created_at: -1 }).toArray(),
     listDemoLeaderboardEntries()
@@ -80,8 +79,7 @@ export async function getAdminOverview() {
       username: profile.username ?? profile.trading_alias ?? profile.full_name,
       name: profile.trading_alias || profile.full_name,
       country: profile.country ?? profile.region ?? "—",
-      email: profile.email,
-      banned: Boolean(profile.leaderboard_banned_at)
+      email: profile.email
     })),
     accounts: rows.map((account) => {
       const profile = profilesById.get(account.trader_id);
@@ -103,18 +101,4 @@ export async function getAdminOverview() {
       };
     })
   };
-}
-
-export async function setLeaderboardBan(userId: string, banned: boolean) {
-  const profiles = (await getMongoCollections()).trader_profiles;
-  const result = banned
-    ? await profiles.updateOne(
-      { user_id: userId },
-      { $set: { leaderboard_banned_at: new Date().toISOString() } }
-    )
-    : await profiles.updateOne(
-      { user_id: userId },
-      { $unset: { leaderboard_banned_at: 1 } }
-    );
-  return result.matchedCount > 0;
 }

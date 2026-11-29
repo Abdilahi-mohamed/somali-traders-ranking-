@@ -29,6 +29,15 @@ type DemoLeaderboardEntry = {
   account: string;
 };
 
+type OwnerTraderProfile = {
+  fullName: string;
+  username: string;
+  email: string;
+  phone: string;
+  country: string;
+  profilePicture: string | null;
+};
+
 const registrationFieldLabels: Record<string, string> = {
   fullName: "Full name",
   username: "Username",
@@ -114,13 +123,12 @@ function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type"
 }
 
 function Header() {
-  const { data: providerStatus } = useApi<{ configured: boolean }>("/api/metaapi/status");
   return <header className="topbar">
     <Link className="brand" to="/"><BrandLogo /></Link>
     <nav className="topnav">
       <NavLink to="/">Leaderboard</NavLink>
     </nav>
-    <div className="top-actions"><span className="live-pill">{providerStatus ? providerStatus.configured ? "MetaApi configured" : "Integration unavailable" : "Checking integration"}</span><Link className="button button-primary small" to="/register">Register <Icon>arrow_forward</Icon></Link></div>
+    <div className="top-actions"><Link className="button button-primary small" to="/register">Register <Icon>arrow_forward</Icon></Link></div>
   </header>;
 }
 
@@ -141,7 +149,7 @@ function PortalHeader() {
   return <header className="portal-header"><Link className="brand" to="/"><BrandLogo /></Link><nav className="portal-nav"><NavLink to="/dashboard">Overview</NavLink><a href="#accounts">Trading accounts</a></nav><div className="top-actions"><span className="live-pill">Read-only account data</span><Link className="button button-light small" to="/">Public leaderboard</Link></div></header>;
 }
 
-function useApi<T>(path: string) {
+function useApi<T>(path: string, reload = 0) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -154,7 +162,7 @@ function useApi<T>(path: string) {
       if (active) setError(cause.message);
     });
     return () => { active = false; };
-  }, [path]);
+  }, [path, reload]);
   return { data, error };
 }
 
@@ -163,28 +171,56 @@ function LoadError({ message }: { message: string }) {
 }
 
 function Leaderboard() {
-  const { data, error } = useApi<{ traders: Trader[]; total: number }>("/api/leaderboard");
+  const [leaderboardReload, setLeaderboardReload] = useState(0);
+  const { data, error } = useApi<{ traders: Trader[]; total: number }>("/api/leaderboard", leaderboardReload);
   const { data: demoData, error: demoError } = useApi<{ entries: DemoLeaderboardEntry[] }>("/api/leaderboard/demo");
+  const [searchInput, setSearchInput] = useState("");
   const [query, setQuery] = useState("");
-  const [region, setRegion] = useState("all");
-  const rows = (data?.traders ?? []).filter((trader) => `${trader.name} ${trader.country} ${trader.account} ${trader.platform}`.toLowerCase().includes(query.toLowerCase()))
-    .filter((trader) => region === "all" || trader.country.toLowerCase() === region.toLowerCase());
+  const [country, setCountry] = useState("all");
+  const [selectedTrader, setSelectedTrader] = useState<Trader | null>(null);
+  const [ownerProfile, setOwnerProfile] = useState<OwnerTraderProfile | null>(null);
+  const [deletedTraderIds, setDeletedTraderIds] = useState<Record<string, boolean>>({});
+  const [profileToken, setProfileToken] = useState("");
+  useEffect(() => {
+    const token = sessionStorage.getItem("traderAccessToken") ?? "";
+    if (!token) return;
+    let active = true;
+    setProfileToken(token);
+    fetch("/api/trader/profile", { headers: { Authorization: `Bearer ${token}` } })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const result = await response.json() as { profile?: OwnerTraderProfile };
+        if (active && result.profile) setOwnerProfile(result.profile);
+      })
+      .catch(() => {
+        if (active) setOwnerProfile(null);
+      });
+    return () => { active = false; };
+  }, []);
+  const rows = (data?.traders ?? [])
+    .filter((trader) => !deletedTraderIds[trader.id])
+    .filter((trader) => trader.name.toLowerCase().includes(query.toLowerCase()))
+    .filter((trader) => country === "all" || trader.country.toLowerCase() === country.toLowerCase());
   return <main className="public-page">
     <section className="ranking-hero">
-      <div className="ranking-hero-copy"><p className="eyebrow">Somalia &amp; global diaspora</p><h1>Somali Trader Rankings</h1><p>Broker-verified MT4/MT5 Live and Real results, ranked with read-only data.</p><Link className="button button-primary" to="/register"><Icon>person_add</Icon> Register as a trader</Link></div>
+      <div className="ranking-hero-copy"><p className="eyebrow">Somalia &amp; global diaspora</p><h1>Somali Traders Ranking</h1><p>SomaliTraders Rank is a trader verification and performance ranking platform designed to showcase verified Forex and Crypto traders. It provides transparent performance statistics, verified trading records, and a public leaderboard to recognize outstanding trading performance.</p><Link className="button button-primary" to="/register"><Icon>person_add</Icon> Register as a trader</Link></div>
       <img className="ranking-hero-logo" src="/somtraders-logo.png" width={300} height={100} alt="SOMTRADERS Forex & Commodities" />
     </section>
     {error && <LoadError message={error} />}
     <section className="leaderboard-section">
       <section className="filter-panel">
-        <div className="filter-main"><label className="searchbox"><Icon>search</Icon><input aria-label="Search traders" placeholder="Search trader, broker, or country..." value={query} onChange={(event) => setQuery(event.target.value)} /></label><select aria-label="Filter by country" value={region} onChange={(event) => setRegion(event.target.value)}><option value="all">All countries</option>{[...new Set((data?.traders ?? []).map((trader) => trader.country))].sort().map((country) => <option value={country.toLowerCase()} key={country}>{country}</option>)}</select></div>
+        <form className="filter-main leaderboard-search" onSubmit={(event) => { event.preventDefault(); setQuery(searchInput.trim()); }}>
+          <label className="searchbox"><Icon>search</Icon><input aria-label="Search traders by name" placeholder="Search trader name..." value={searchInput} onChange={(event) => setSearchInput(event.target.value)} /></label>
+          <button className="button button-primary small" type="submit">Search</button>
+          <select aria-label="Filter by country" value={country} onChange={(event) => setCountry(event.target.value)}><option value="all">All countries</option>{[...new Set((data?.traders ?? []).map((trader) => trader.country))].sort().map((item) => <option value={item.toLowerCase()} key={item}>{item}</option>)}</select>
+        </form>
         <div className="tag-row"><span className="eyebrow">Eligibility</span><span className="chip active-chip">Verified Live/Real · {data?.total ?? "—"}</span></div>
       </section>
       <section className="leader-layout single-leader">
         <div className="table-card">
           <div className="table-heading"><div><h2 className="public-leaderboard-title">Public Leaderboard</h2><span className="status-tag">{data?.total ?? "—"} accounts</span></div><span className="sync-status">MetaApi data only</span></div>
           <div className="table-scroll"><table className="leader-table"><thead><tr><th>Rank</th><th>Trader &amp; country</th><th>Broker / platform</th><th className="right">ROI</th><th className="right">Total PNL</th><th className="right">Observed Max DD</th><th className="right">Win rate</th><th className="right">Balance</th></tr></thead><tbody>
-            {rows.map((trader, index) => <tr key={trader.id}><td><span className="rank">{index + 1}</span></td><td><div className="person-cell"><span className="avatar">{trader.profilePicture ? <img src={trader.profilePicture} alt="" /> : trader.initials}</span><span><b>{trader.name}</b><small>{trader.country}</small></span></div></td><td><b>{trader.account}</b><small>{trader.platform} · Read-only</small></td><td className={`right ${trader.roi >= 0 ? "positive" : "negative"}`}>{trader.roi.toFixed(2)}%</td><td className="right">{trader.pnl == null ? "—" : `${trader.pnl.toLocaleString()} ${trader.currency ?? ""}`}</td><td className="right">{trader.drawdown == null ? "—" : `${trader.drawdown.toFixed(2)}%`}</td><td className="right">{trader.winRate == null ? "—" : `${trader.winRate.toFixed(2)}%`}</td><td className="right">{trader.balance == null ? "—" : `${trader.balance.toLocaleString()} ${trader.currency ?? ""}`}</td></tr>)}
+            {rows.map((trader, index) => <tr key={trader.id}><td><span className="rank">{index + 1}</span></td><td><div className="person-cell"><span className="avatar">{trader.profilePicture ? <img src={trader.profilePicture} alt="" /> : trader.initials}</span><span><button className="profile-name-button" type="button" onClick={() => setSelectedTrader(trader)}>{trader.name}</button><small>{trader.country}</small></span></div></td><td><b>{trader.account}</b><small>{trader.platform} · Read-only</small></td><td className={`right ${trader.roi >= 0 ? "positive" : "negative"}`}>{trader.roi.toFixed(2)}%</td><td className="right">{trader.pnl == null ? "—" : `${trader.pnl.toLocaleString()} ${trader.currency ?? ""}`}</td><td className="right">{trader.drawdown == null ? "—" : `${trader.drawdown.toFixed(2)}%`}</td><td className="right">{trader.winRate == null ? "—" : `${trader.winRate.toFixed(2)}%`}</td><td className="right">{trader.balance == null ? "—" : `${trader.balance.toLocaleString()} ${trader.currency ?? ""}`}</td></tr>)}
             {!rows.length && <tr><td className="empty-row" colSpan={8}>No Verified Real accounts are available yet. Only accounts confirmed by MetaApi qualify.</td></tr>}
           </tbody></table></div>
           <div className="table-footer"><span>Showing {rows.length} of {data?.total ?? "—"} Verified Real accounts</span></div>
@@ -192,15 +228,181 @@ function Leaderboard() {
       </section>
     </section>
     <section className="table-card demo-preview-card">
-      <div className="table-heading"><div><h2 className="public-leaderboard-title">Sample profiles · Demo only</h2><span className="status-tag">Not ranked</span></div><span className="sync-status">Example data</span></div>
-      <p className="demo-preview-note">These placeholder profiles demonstrate the leaderboard layout only. They are not verified traders and include no performance claims.</p>
+      <div className="table-heading"><div><h2 className="public-leaderboard-title">Sample profiles · Demo only</h2><span className="status-tag">Not ranked</span></div><span className="sync-status">Example profiles</span></div>
+      <p className="demo-preview-note">These sample profiles are displayed for illustration only. They are separate from registered traders and have no verified trading performance.</p>
       {demoError && <p className="notice error-notice">Could not load sample profiles: {demoError}</p>}
       {demoData === null && !demoError ? <p className="notice">Loading sample profiles…</p> : demoData?.entries.length
         ? <div className="table-scroll"><table className="leader-table"><thead><tr><th>Trader</th><th>Country</th><th>Platform</th><th>Account</th><th>Status</th></tr></thead><tbody>{demoData.entries.map((entry) => <tr key={entry.id}><td><b>{entry.name}</b><small>@{entry.username}</small></td><td>{entry.country}</td><td>{entry.platform}</td><td>{entry.account}</td><td><span className="demo-only-tag">DEMO ONLY</span></td></tr>)}</tbody></table></div>
         : <p className="notice">No sample profiles are available.</p>}
     </section>
+    {selectedTrader && <TraderProfileModal
+      trader={selectedTrader}
+      ownerProfile={ownerProfile}
+      accessToken={profileToken}
+      onClose={() => setSelectedTrader(null)}
+      onUpdated={(profile) => {
+        setOwnerProfile(profile);
+        setSelectedTrader((current) => current ? { ...current, username: profile.username, name: profile.username, country: profile.country, profilePicture: profile.profilePicture } : null);
+        setLeaderboardReload((current) => current + 1);
+      }}
+      onDeleted={() => {
+        setDeletedTraderIds((current) => ({ ...current, [selectedTrader.id]: true }));
+        sessionStorage.removeItem("traderAccessToken");
+        sessionStorage.removeItem("traderRefreshToken");
+        setProfileToken("");
+        setOwnerProfile(null);
+        setSelectedTrader(null);
+        setLeaderboardReload((current) => current + 1);
+      }}
+    />}
     <footer className="footer"><span>© 2026 SomaliTraders Rank</span><span>Provider-synchronized metrics · Not financial advice</span><Link to="/dashboard">Trader portal</Link></footer>
   </main>;
+}
+
+function TraderProfileModal({
+  trader,
+  ownerProfile,
+  accessToken,
+  onClose,
+  onUpdated,
+  onDeleted
+}: {
+  trader: Trader | null;
+  ownerProfile: OwnerTraderProfile | null;
+  accessToken: string;
+  onClose: () => void;
+  onUpdated: (profile: OwnerTraderProfile) => void;
+  onDeleted: () => void;
+}) {
+  const isOwner = Boolean(accessToken && ownerProfile && (!trader || ownerProfile.username.toLowerCase() === trader.username.toLowerCase()));
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({ fullName: "", username: "", email: "", phone: "", country: "" });
+  const [profilePicture, setProfilePicture] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  function startEditing() {
+    if (!isOwner || !ownerProfile) return;
+    setForm({
+      fullName: ownerProfile.fullName,
+      username: ownerProfile.username,
+      email: ownerProfile.email,
+      phone: ownerProfile.phone,
+      country: ownerProfile.country
+    });
+    setProfilePicture("");
+    setError("");
+    setEditing(true);
+    setMenuOpen(false);
+  }
+
+  async function choosePicture(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 512 * 1024) {
+      setError("Choose a JPEG, PNG, or WebP profile picture under 512 KB.");
+      return;
+    }
+    try {
+      setProfilePicture(await readProfilePicture(file));
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not read the selected profile picture.");
+    }
+  }
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    setSaving(true);
+    try {
+      const response = await fetch("/api/trader/profile", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`
+        },
+        body: JSON.stringify({ ...form, ...(profilePicture ? { profilePicture } : {}) })
+      });
+      const result = await response.json() as { profile?: OwnerTraderProfile; error?: string };
+      if (!response.ok || !result.profile) throw new Error(result.error ?? "Could not update your profile.");
+      onUpdated(result.profile);
+      setEditing(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update your profile.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteProfile() {
+    if (!isOwner || !window.confirm("Delete your profile and all submitted trading information? This cannot be undone.")) return;
+    setError("");
+    setSaving(true);
+    try {
+      const response = await fetch("/api/trader/profile", {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
+      if (!response.ok) {
+        const result = await response.json() as { error?: string };
+        throw new Error(result.error ?? "Could not delete your profile.");
+      }
+      onDeleted();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not delete your profile.");
+      setSaving(false);
+    }
+  }
+
+  const displayName = trader?.name ?? ownerProfile?.fullName ?? "Trader profile";
+  const displayPicture = trader?.profilePicture ?? ownerProfile?.profilePicture;
+  const initials = trader?.initials ?? displayName.split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
+  const displayCountry = trader?.country ?? ownerProfile?.country ?? "";
+
+  return <div className="profile-modal-backdrop" onMouseDown={onClose}>
+    <section className="profile-modal" role="dialog" aria-modal="true" aria-labelledby="trader-profile-title" onMouseDown={(event) => event.stopPropagation()}>
+      <div className="profile-modal-heading">
+        <div className="profile-modal-person">
+          <span className="avatar">{displayPicture ? <img src={displayPicture} alt="" /> : initials}</span>
+          <div><h2 id="trader-profile-title">{displayName}</h2><p>{displayCountry}</p></div>
+        </div>
+        <div className="profile-modal-actions">
+          {isOwner && <div className="profile-menu-wrap">
+            <button className="profile-menu-button" type="button" aria-label="Profile options" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>⋮</button>
+            {menuOpen && <div className="profile-menu">
+              <button type="button" onClick={startEditing}>Update Information</button>
+              <button type="button" onClick={() => { setMenuOpen(false); void deleteProfile(); }}>Delete Information</button>
+            </div>}
+          </div>}
+          <button className="profile-close-button" type="button" aria-label="Close profile" onClick={onClose}>×</button>
+        </div>
+      </div>
+      {editing ? <form className="profile-edit-form" onSubmit={(event) => void saveProfile(event)}>
+        <label>Full name<input required minLength={2} maxLength={100} value={form.fullName} onChange={(event) => setForm((current) => ({ ...current, fullName: event.target.value }))} /></label>
+        <label>Username<input required minLength={3} maxLength={32} pattern="[a-zA-Z0-9._\x2D]+" value={form.username} onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))} /></label>
+        <label>Email address<input type="email" required maxLength={254} value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} /></label>
+        <label>Phone number<input type="tel" required minLength={7} maxLength={24} value={form.phone} onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))} /></label>
+        <label>Country<input required minLength={2} maxLength={56} value={form.country} onChange={(event) => setForm((current) => ({ ...current, country: event.target.value }))} /></label>
+        <label>Profile picture<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => void choosePicture(event)} /><small>Optional · JPEG, PNG, or WebP · maximum 512 KB</small></label>
+        {profilePicture && <img className="profile-picture-preview" src={profilePicture} alt="New profile picture preview" />}
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <div className="profile-edit-actions"><button className="button button-light" type="button" disabled={saving} onClick={() => setEditing(false)}>Cancel</button><button className="button button-primary" type="submit" disabled={saving}>{saving ? "Saving…" : "Save changes"}</button></div>
+      </form> : <>
+        {trader && <div className="profile-metrics">
+          <div><small>Trading account</small><b>{trader.account}</b></div>
+          <div><small>Platform</small><b>{trader.platform}</b></div>
+          <div><small>ROI</small><b>{trader.roi.toFixed(2)}%</b></div>
+          <div><small>Total PNL</small><b>{trader.pnl == null ? "—" : `${trader.pnl.toLocaleString()} ${trader.currency ?? ""}`}</b></div>
+          <div><small>Observed max drawdown</small><b>{trader.drawdown == null ? "—" : `${trader.drawdown.toFixed(2)}%`}</b></div>
+          <div><small>Win rate</small><b>{trader.winRate == null ? "—" : `${trader.winRate.toFixed(2)}%`}</b></div>
+        </div>}
+        {isOwner && ownerProfile && <div className="profile-owner-details"><h3>Your submitted information</h3><p><span>Full name</span><b>{ownerProfile.fullName}</b></p><p><span>Email</span><b>{ownerProfile.email}</b></p><p><span>Phone</span><b>{ownerProfile.phone}</b></p></div>}
+        {error && <p className="form-error" role="alert">{error}</p>}
+      </>}
+    </section>
+  </div>;
 }
 
 function Register() {
@@ -339,7 +541,7 @@ function Register() {
           {[["1", "Profile"], ["2", "Trading account"], ["3", "Review"]].map(([number, label], index) => <div className={`registration-step ${step === index + 1 ? "current" : ""} ${step > index + 1 ? "complete" : ""}`} key={number}><span>{step > index + 1 ? "✓" : number}</span>{label}</div>)}
         </div>
         {submitted ? <div className="registration-result" role="status"><span className="result-icon"><Icon>{connectionStatus === "connecting" ? "sync" : "check_circle"}</Icon></span><h2>Registration received</h2><p>Your profile is saved. {emailConfirmationRequired ? "Check your email to confirm your address. " : ""}{accountDetails ? <>Account connection status: <b>{connectionStatusLabel(connectionStatus)}</b>. Registration was not blocked by connection availability.</> : "No trading account or trading statistics were created. Connect a Verified Real account later to appear in rankings."} Keep your registration reference: <code>{registeredId}</code>.</p><Link className="button button-primary" to="/dashboard">Trading account settings</Link></div> : <>
-          {step === 1 && <form className="registration-form" onSubmit={continueProfile}>
+          <form className="registration-form registration-section" onSubmit={continueProfile} onChange={() => { if (step > 1) setStep(1); }}>
             <div className="form-section-title"><span>01</span><div><h2>Your public profile</h2><p>These details identify your trader profile.</p></div></div>
             <div className="form-grid">
               <label>Full name<input name="fullName" autoComplete="name" defaultValue={profile?.fullName ?? ""} required minLength={2} maxLength={100} placeholder="Your full name" /></label>
@@ -354,29 +556,29 @@ function Register() {
             {formError && <p className="form-error" role="alert">{formError}</p>}
             <label className="consent-row"><input type="checkbox" required /> I consent to saving my profile and selected account details in MongoDB.</label>
             <div className="form-actions"><span>Next: account details</span><button className="button button-primary" type="submit">Continue <Icon>arrow_forward</Icon></button></div>
-          </form>}
-          {step === 2 && <form className="registration-form" onSubmit={continueAccount}>
+          </form>
+          <form className="registration-form registration-section" onSubmit={continueAccount} onChange={() => { if (step > 2) setStep(2); }}>
             <div className="form-section-title"><span>02</span><div><h2>Trading account information</h2><p>Enter your MT4/MT5 account details, or skip this step until you have a Real account. Account type is determined by the broker, never selected here.</p></div></div>
             <div className="form-grid">
-              <label>Trading platform<select name="platform" defaultValue="MT5"><option>MT4</option><option>MT5</option></select></label>
-              <label>Broker name<input name="brokerName" list="broker-options" required minLength={2} maxLength={80} placeholder="e.g. Exness, IC Markets" /><datalist id="broker-options"><option value="Exness" /><option value="IC Markets" /><option value="Pepperstone" /><option value="XM" /><option value="FXTM" /></datalist></label>
-              <label>Account Login ID<input name="accountNumber" required inputMode="numeric" pattern="[0-9]{4,20}" placeholder="4–20 digits" /></label>
-              <label>Broker server<input name="server" required minLength={2} maxLength={120} placeholder="Exact server name" /></label>
+              <label>Trading platform<select name="platform" defaultValue={accountDetails?.platform ?? "MT5"}><option>MT4</option><option>MT5</option></select></label>
+              <label>Broker name<input name="brokerName" list="broker-options" defaultValue={accountDetails?.brokerName ?? ""} required minLength={2} maxLength={80} placeholder="e.g. Exness, IC Markets" /><datalist id="broker-options"><option value="Exness" /><option value="IC Markets" /><option value="Pepperstone" /><option value="XM" /><option value="FXTM" /></datalist></label>
+              <label>Account Login ID<input name="accountNumber" defaultValue={accountDetails?.accountNumber ?? ""} required inputMode="numeric" pattern="[0-9]{4,20}" placeholder="4–20 digits" /></label>
+              <label>Broker server<input name="server" defaultValue={accountDetails?.server ?? ""} required minLength={2} maxLength={120} placeholder="Exact server name" /></label>
               <label className="full-span">Investor Password (Optional – Read-Only Access)<PasswordInput name="investorPassword" autoComplete="off" maxLength={256} value={investorPassword} onChange={(event) => setInvestorPassword(event.target.value)} aria-describedby="investor-password-help" /><small id="investor-password-help">Enter your MT4/MT5 Investor Password to securely connect your trading account and retrieve its available balance, equity, trading history, and performance statistics. This access is intended for read-only monitoring and does not authorize trading or withdrawals.</small></label>
               <div className={`secure-connect full-span ${metaApiStatus && !metaApiStatus.configured ? "integration-unavailable" : ""}`} aria-live="polite"><Icon>{metaApiStatus?.configured ? "verified_user" : "info"}</Icon><div><b>{metaApiStatus ? metaApiStatus.configured ? "MetaApi integration configured" : "Integration Not Configured" : "Checking MetaApi integration status…"}</b><p>{metaApiStatus?.message ?? "Checking MetaApi integration status…"}</p></div></div>
             </div>
-            <label className="toggle-row"><input name="showBalance" type="checkbox" checked={showBalance} onChange={(event) => setShowBalance(event.target.checked)} /><span><b>Show balance publicly</b><small>When off, the public profile shows performance percentages only.</small></span><span className={`toggle ${showBalance ? "on" : ""}`} aria-hidden="true"><i /></span></label>
+            <label className="toggle-row"><input name="showBalance" type="checkbox" checked={accountDetails?.showBalance ?? showBalance} onChange={(event) => { setShowBalance(event.target.checked); if (accountDetails) setAccountDetails({ ...accountDetails, showBalance: event.target.checked }); }} /><span><b>Show balance publicly</b><small>When off, the public profile shows performance percentages only.</small></span><span className={`toggle ${(accountDetails?.showBalance ?? showBalance) ? "on" : ""}`} aria-hidden="true"><i /></span></label>
             {registrationError && <p className="form-error" role="alert">{registrationError}</p>}
-            <div className="form-actions"><button className="button button-light" onClick={() => setStep(1)} type="button">Back</button><button className="button button-primary" type="submit" name="connectionIntent" value="connect">Connect Trading Account <Icon>link</Icon></button><button className="button button-light" type="submit" name="connectionIntent" value="later">Connect Later <Icon>arrow_forward</Icon></button><button className="text-link" type="button" onClick={() => { setAccountDetails(null); setConnectOnRegistration(false); setInvestorPassword(""); setRegistrationError(""); setStep(3); }}>I don't have a real account yet</button></div>
-          </form>}
-          {step === 3 && <div className="registration-form">
+            <div className="form-actions"><span>Next: review and finish</span><button className="button button-primary" type="submit" name="connectionIntent" value="connect">Connect Trading Account <Icon>link</Icon></button><button className="button button-light" type="submit" name="connectionIntent" value="later">Connect Later <Icon>arrow_forward</Icon></button><button className="text-link" type="button" onClick={() => { setAccountDetails(null); setConnectOnRegistration(false); setInvestorPassword(""); setRegistrationError(""); setStep(3); }}>I don't have a real account yet</button></div>
+          </form>
+          <div className="registration-form registration-section">
             <div className="form-section-title"><span>03</span><div><h2>Review &amp; finish</h2><p>Review the profile and account details before saving.</p></div></div>
             <div className="review-list"><p><Icon>check_circle</Icon> Your trader profile will be saved in MongoDB.</p>{accountDetails && <p><Icon>check_circle</Icon> Your MT4/MT5 account metadata will be saved; only verified Real accounts can be ranked.</p>}<p><Icon>lock</Icon> Your website password is stored only as a salted scrypt hash.</p>{accountDetails && <p><Icon>lock</Icon> The Investor Password is encrypted with AES-256-GCM in the backend and sent to MetaApi only when you choose Connect Trading Account. It is never returned to the browser and is removed when you disconnect.</p>}</div>
             <div className="secure-connect"><Icon>{connectOnRegistration && investorPassword && metaApiStatus?.configured ? "sync" : "info"}</Icon><div><b>{!accountDetails ? "Profile-only test registration" : connectOnRegistration && investorPassword && metaApiStatus?.configured ? "MetaApi will connect after registration" : "You can connect later"}</b><p>{!accountDetails ? "No trading account, performance metrics, or leaderboard entry will be created. Add a real MT4/MT5 account from your dashboard when available." : connectOnRegistration && investorPassword && metaApiStatus?.configured ? "Registration completes independently; connection status will be reported separately." : metaApiStatus?.message ?? "You can finish registration without connecting a trading account."}</p></div></div>
             <div className="secure-connect"><Icon>badge</Icon><div><b>Awards identity review</b><p>Government ID and payout certificates are not uploaded here. A verified, access-controlled review flow must be in place before collecting identity documents.</p></div></div>
             {registrationError && <p className="form-error" role="alert">{registrationError}</p>}
-            <div className="form-actions"><button className="button button-light" onClick={() => setStep(2)} type="button">Back</button><button className="button button-primary" disabled={isSubmitting} onClick={finishRegistration} type="button">{isSubmitting ? "Saving…" : "Create account"} <Icon>check</Icon></button></div>
-          </div>}
+            <div className="form-actions"><span>Final step: create your account</span><button className="button button-primary" disabled={isSubmitting || step < 3} onClick={finishRegistration} type="button">{isSubmitting ? "Saving…" : "Create account"} <Icon>check</Icon></button></div>
+          </div>
         </>}
       </section>
       <aside className="registration-aside"><div className="aside-icon"><Icon>shield_lock</Icon></div><h2>Your account security comes first</h2><p>We only show audited rankings. Never share your main trading password or enable API trading/withdrawal permissions.</p><ul><li><Icon>check</Icon> Website passwords are salted and hashed</li><li><Icon>check</Icon> Optional balance privacy</li><li><Icon>lock</Icon> Broker secrets and ID documents are not collected</li></ul><div className="aside-note">Keep MongoDB and token secrets on the server only.</div></aside>
@@ -410,6 +612,8 @@ function TraderDashboard() {
   };
   const [accessToken, setAccessToken] = useState(() => sessionStorage.getItem("traderAccessToken") ?? "");
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [traderProfile, setTraderProfile] = useState<OwnerTraderProfile | null>(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
   const [identity, setIdentity] = useState("");
   const [websitePassword, setWebsitePassword] = useState("");
   const [investorPassword, setInvestorPassword] = useState("");
@@ -462,6 +666,24 @@ function TraderDashboard() {
       if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [accessToken, reloadId]);
+
+  useEffect(() => {
+    if (!accessToken) {
+      setTraderProfile(null);
+      return;
+    }
+    let active = true;
+    fetch("/api/trader/profile", { headers: { Authorization: `Bearer ${accessToken}` } })
+      .then(async (response) => {
+        const result = await response.json() as { profile?: OwnerTraderProfile; error?: string };
+        if (!response.ok || !result.profile) throw new Error(result.error ?? "Could not load your trader profile.");
+        if (active) setTraderProfile(result.profile);
+      })
+      .catch((cause) => {
+        if (active) setError(cause instanceof Error ? cause.message : "Could not load your trader profile.");
+      });
+    return () => { active = false; };
+  }, [accessToken]);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -533,6 +755,8 @@ function TraderDashboard() {
   function signOut() {
     sessionStorage.removeItem("traderAccessToken");
     sessionStorage.removeItem("traderRefreshToken");
+    setTraderProfile(null);
+    setShowProfileModal(false);
     setAccessToken("");
   }
 
@@ -543,7 +767,7 @@ function TraderDashboard() {
   const formatMoney = (value: number | null, currency: string | null) => value === null ? "—" : `${value.toLocaleString()} ${currency ?? ""}`.trim();
 
   return <main className="portal-page">
-    <div className="welcome-row"><div><div className="eyebrow">Trading account dashboard</div><h1>Your accounts</h1><p className="subtle">MetaApi investor-mode confirmation is required before an account can be ranked.</p></div>{accessToken && <button className="button button-light" onClick={signOut}><Icon>logout</Icon> Sign out</button>}</div>
+    <div className="welcome-row"><div><div className="eyebrow">Trading account dashboard</div><h1>Your accounts</h1><p className="subtle">MetaApi investor-mode confirmation is required before an account can be ranked.</p></div>{accessToken && <div className="top-actions"><button className="button button-light" disabled={!traderProfile} onClick={() => setShowProfileModal(true)}>Manage profile</button><button className="button button-light" onClick={signOut}><Icon>logout</Icon> Sign out</button></div>}</div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}
     {!accessToken ? <section className="panel admin-login-panel">
@@ -597,6 +821,18 @@ function TraderDashboard() {
       <div className="panel-heading"><div><h2>No trading accounts connected</h2><p>Your profile is active, but there are no trading statistics or leaderboard entries until a Real account is verified.</p></div></div>
       <AddTradingAccount accessToken={accessToken} onCreated={() => setReloadId((current) => current + 1)} />
     </section>}
+    {showProfileModal && traderProfile && <TraderProfileModal
+      trader={null}
+      ownerProfile={traderProfile}
+      accessToken={accessToken}
+      onClose={() => setShowProfileModal(false)}
+      onUpdated={setTraderProfile}
+      onDeleted={() => {
+        signOut();
+        setAccounts([]);
+        setNotice("Your profile and submitted trading information were deleted.");
+      }}
+    />}
   </main>;
 }
 
@@ -775,7 +1011,6 @@ type AdminTrader = {
   name: string;
   country: string;
   email: string;
-  banned: boolean;
 };
 
 function AdminConsole() {
@@ -792,39 +1027,11 @@ function AdminConsole() {
   }>("/api/admin/overview");
   const [filter, setFilter] = useState("All");
   const [logoutError, setLogoutError] = useState("");
-  const [moderationError, setModerationError] = useState("");
-  const [moderatingTraderId, setModeratingTraderId] = useState("");
-  const [traderBanOverrides, setTraderBanOverrides] = useState<Record<string, boolean>>({});
   const [demoDeleteError, setDemoDeleteError] = useState("");
   const [deletingDemoId, setDeletingDemoId] = useState("");
   const [deletedDemoIds, setDeletedDemoIds] = useState<Record<string, boolean>>({});
   const accounts = (data?.accounts ?? []).filter((account) => filter === "All" || account.status === filter);
   const demoEntries = (data?.demoEntries ?? []).filter((entry) => !deletedDemoIds[entry.id]);
-  const traders = (data?.traders ?? []).map((trader) => ({
-    ...trader,
-    banned: traderBanOverrides[trader.id] ?? trader.banned
-  }));
-  async function toggleLeaderboardBan(trader: AdminTrader) {
-    const banned = !trader.banned;
-    setModerationError("");
-    setModeratingTraderId(trader.id);
-    try {
-      const response = await fetch(`/api/admin/traders/${encodeURIComponent(trader.id)}/ban`, {
-        method: "PATCH",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ banned })
-      });
-      const result = await response.json() as { banned?: boolean; error?: string };
-      if (!response.ok) throw new Error(result.error ?? "Could not update this trader.");
-      if (result.banned !== banned) throw new Error("The server returned an invalid moderation status.");
-      setTraderBanOverrides((current) => ({ ...current, [trader.id]: banned }));
-    } catch (cause) {
-      setModerationError(cause instanceof Error ? cause.message : "Could not update this trader.");
-    } finally {
-      setModeratingTraderId("");
-    }
-  }
   async function deleteDemoEntry(entryId: string) {
     setDemoDeleteError("");
     setDeletingDemoId(entryId);
@@ -862,7 +1069,7 @@ function AdminConsole() {
     <div className="welcome-row admin-title"><div><div className="eyebrow"><span className="secure-label"><Icon>shield</Icon> Authenticated console · Live database</span> Federation engine</div><h1>Super Admin Control Center</h1></div><button className="button button-light" onClick={logout}><Icon>logout</Icon> Sign out</button></div>
     {logoutError && <p className="form-error" role="alert">{logoutError}</p>}
     <section className="metric-grid"><Metric title="Registered traders" value={`${data?.registeredTraders ?? "—"}`} note={`${data?.verifiedTraders ?? "—"} with Verified Real accounts`} icon="groups" /><Metric title="Pending connections" value={`${data?.pendingVerifications ?? "—"}`} note="No account type assumed" icon="hourglass_top" /><Metric title="Connection failures" value={`${data?.flaggedAccounts ?? "—"}`} note="Provider-reported failures" icon="warning" /><Metric title="Scheduled synchronization" value={data ? data.synchronizationEnabled ? "Configured" : "Unavailable" : "—"} note="15-minute in-process schedule" icon="bolt" green={data?.synchronizationEnabled} /></section>
-    <section className="panel trader-moderation-panel"><div className="panel-heading"><div><h2>Trader leaderboard access</h2><p>Banning hides a trader from the public leaderboard without deleting their account or records.</p></div></div>{moderationError && <p className="form-error" role="alert">{moderationError}</p>}<div className="table-scroll"><table className="admin-table"><thead><tr><th>Trader</th><th>Email</th><th>Country</th><th>Leaderboard status</th><th>Action</th></tr></thead><tbody>{traders.map((trader) => <tr key={trader.id}><td><b>{trader.name}</b><small>@{trader.username}</small></td><td>{trader.email}</td><td>{trader.country}</td><td><span className={`status-tag leaderboard-moderation-status ${trader.banned ? "banned" : "active"}`}>{trader.banned ? "Banned" : "Active"}</span></td><td><button className={`button small ${trader.banned ? "button-primary" : "button-light"}`} type="button" disabled={moderatingTraderId === trader.id} onClick={() => void toggleLeaderboardBan(trader)}>{moderatingTraderId === trader.id ? "Saving…" : trader.banned ? "Restore" : "Ban"}</button></td></tr>)}</tbody></table>{data && traders.length === 0 && <p className="notice">No registered traders to moderate.</p>}</div></section>
+    <section className="panel trader-moderation-panel"><div className="panel-heading"><div><h2>Registered traders</h2><p>Trader accounts and leaderboard participation are protected from administrator deletion or removal.</p></div></div><div className="table-scroll"><table className="admin-table"><thead><tr><th>Trader</th><th>Email</th><th>Country</th></tr></thead><tbody>{(data?.traders ?? []).map((trader) => <tr key={trader.id}><td><b>{trader.name}</b><small>@{trader.username}</small></td><td>{trader.email}</td><td>{trader.country}</td></tr>)}</tbody></table>{data && data.traders.length === 0 && <p className="notice">No registered traders.</p>}</div></section>
     <section className="panel demo-moderation-panel"><div className="panel-heading"><div><h2>Demo sample profiles</h2><p>These examples are separate from the official leaderboard and can be deleted individually.</p></div></div>{demoDeleteError && <p className="form-error" role="alert">{demoDeleteError}</p>}<div className="table-scroll"><table className="admin-table"><thead><tr><th>Sample trader</th><th>Country</th><th>Platform</th><th>Label</th><th>Action</th></tr></thead><tbody>{demoEntries.map((entry) => <tr key={entry.id}><td><b>{entry.name}</b><small>@{entry.username}</small></td><td>{entry.country}</td><td>{entry.platform}</td><td><span className="demo-only-tag">DEMO ONLY</span></td><td><button className="button button-light small" type="button" disabled={deletingDemoId === entry.id} onClick={() => void deleteDemoEntry(entry.id)}>{deletingDemoId === entry.id ? "Deleting…" : "Delete sample"}</button></td></tr>)}</tbody></table>{data && demoEntries.length === 0 && <p className="notice">No demo sample profiles remain.</p>}</div></section>
     <section className="season-banner" id="awards"><div><span className="season-chip">Awards eligibility</span><h2>Annual Global Trader Awards</h2><p>Only Verified Real accounts are eligible. Demo and unverified accounts are excluded; award scoring is not available until ranking criteria are configured.</p></div><div className="season-kpis"><span>Verified Real required <b>Yes</b></span><span>Demo eligibility <b>No</b></span></div></section>
     <section className="panel moderation-panel"><div className="panel-heading"><div><h2>Accounts &amp; trader moderation</h2><p>Provider-derived account status and synchronized metrics.</p></div><div className="filter-tabs">{["All", "Verifying", "Connected", "Verified", "Rejected", "Connection Failed", "Connection Unavailable", "Disconnected"].map((item) => <button className={filter === item ? "active" : ""} onClick={() => setFilter(item)} key={item}>{item}</button>)}</div></div><div className="table-scroll"><table className="admin-table"><thead><tr><th>Trader</th><th>Platform &amp; server</th><th>Class</th><th className="right">ROI</th><th className="right">Max DD</th><th>Synchronization</th><th>Status</th></tr></thead><tbody>{accounts.map((account) => <tr key={account.id}><td><b>{account.name}</b><small>{account.country} · {account.email}</small></td><td><b>{account.broker}</b><small>{account.id}</small></td><td>{account.type}</td><td className="right">{account.roi == null ? "—" : `${account.roi.toFixed(2)}%`}</td><td className="right">{account.drawdown == null ? "—" : `${account.drawdown.toFixed(2)}%`}</td><td>{account.audit}</td><td><span className={`status-tag ${account.status.toLowerCase().replace(/ /g, "-")}`}>{account.status}</span></td></tr>)}</tbody></table>{!accounts.length && <p className="notice">No accounts match this status.</p>}</div></section>

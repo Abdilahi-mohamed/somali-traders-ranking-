@@ -9,7 +9,7 @@ import {
   tradingAccountSetupSchema
 } from "./tradingAccounts.js";
 
-const profilePictureSchema = z.string().max(700_000).superRefine((dataUrl, context) => {
+export const profilePictureSchema = z.string().max(700_000).superRefine((dataUrl, context) => {
   const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
   if (!match) {
     context.addIssue({ code: "custom", message: "Upload a JPEG, PNG, or WebP profile picture." });
