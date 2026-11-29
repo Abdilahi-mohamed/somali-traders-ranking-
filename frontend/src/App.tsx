@@ -135,7 +135,8 @@ function Header() {
 function App() {
   const location = useLocation();
   const isDashboard = location.pathname === "/dashboard" || location.pathname.startsWith("/admin");
-  return <>{isDashboard ? <PortalHeader /> : <Header />}<Routes>
+  const isAdminConsole = location.pathname === "/admin";
+  return <>{isAdminConsole ? null : isDashboard ? <PortalHeader /> : <Header />}<Routes>
     <Route path="/" element={<Leaderboard />} />
     <Route path="/register" element={<Register />} />
     <Route path="/dashboard" element={<TraderDashboard />} />
@@ -1015,6 +1016,7 @@ type AdminTrader = {
 
 function AdminConsole() {
   const navigate = useNavigate();
+  const [reload, setReload] = useState(0);
   const { data, error } = useApi<{
     registeredTraders: number;
     verifiedTraders: number;
@@ -1024,13 +1026,20 @@ function AdminConsole() {
     traders: AdminTrader[];
     demoEntries: DemoLeaderboardEntry[];
     accounts: Array<{ name: string; country: string; email: string; broker: string; id: string; type: string; roi: number | null; drawdown: number | null; audit: string; status: string }>;
-  }>("/api/admin/overview");
+  }>("/api/admin/overview", reload);
   const [filter, setFilter] = useState("All");
+  const [search, setSearch] = useState("");
   const [logoutError, setLogoutError] = useState("");
   const [demoDeleteError, setDemoDeleteError] = useState("");
   const [deletingDemoId, setDeletingDemoId] = useState("");
   const [deletedDemoIds, setDeletedDemoIds] = useState<Record<string, boolean>>({});
-  const accounts = (data?.accounts ?? []).filter((account) => filter === "All" || account.status === filter);
+  const normalizedSearch = search.trim().toLocaleLowerCase();
+  const matchesSearch = (...values: string[]) => !normalizedSearch || values.some((value) => value.toLocaleLowerCase().includes(normalizedSearch));
+  const traders = (data?.traders ?? []).filter((trader) => matchesSearch(trader.name, trader.username, trader.email, trader.country));
+  const accounts = (data?.accounts ?? []).filter((account) =>
+    (filter === "All" || account.status === filter) &&
+    matchesSearch(account.name, account.country, account.email, account.broker, account.id, account.type, account.status)
+  );
   const demoEntries = (data?.demoEntries ?? []).filter((entry) => !deletedDemoIds[entry.id]);
   async function deleteDemoEntry(entryId: string) {
     setDemoDeleteError("");
@@ -1064,17 +1073,99 @@ function AdminConsole() {
       setLogoutError("Could not reach the server. Please try again.");
     }
   }
-  return <main className="portal-page admin-page">
-    {error && <LoadError message={error} />}
-    <div className="welcome-row admin-title"><div><div className="eyebrow"><span className="secure-label"><Icon>shield</Icon> Authenticated console · Live database</span> Federation engine</div><h1>Super Admin Control Center</h1></div><button className="button button-light" onClick={logout}><Icon>logout</Icon> Sign out</button></div>
-    {logoutError && <p className="form-error" role="alert">{logoutError}</p>}
-    <section className="metric-grid"><Metric title="Registered traders" value={`${data?.registeredTraders ?? "—"}`} note={`${data?.verifiedTraders ?? "—"} with Verified Real accounts`} icon="groups" /><Metric title="Pending connections" value={`${data?.pendingVerifications ?? "—"}`} note="No account type assumed" icon="hourglass_top" /><Metric title="Connection failures" value={`${data?.flaggedAccounts ?? "—"}`} note="Provider-reported failures" icon="warning" /><Metric title="Scheduled synchronization" value={data ? data.synchronizationEnabled ? "Configured" : "Unavailable" : "—"} note="15-minute in-process schedule" icon="bolt" green={data?.synchronizationEnabled} /></section>
-    <section className="panel trader-moderation-panel"><div className="panel-heading"><div><h2>Registered traders</h2><p>Trader accounts and leaderboard participation are protected from administrator deletion or removal.</p></div></div><div className="table-scroll"><table className="admin-table"><thead><tr><th>Trader</th><th>Email</th><th>Country</th></tr></thead><tbody>{(data?.traders ?? []).map((trader) => <tr key={trader.id}><td><b>{trader.name}</b><small>@{trader.username}</small></td><td>{trader.email}</td><td>{trader.country}</td></tr>)}</tbody></table>{data && data.traders.length === 0 && <p className="notice">No registered traders.</p>}</div></section>
-    <section className="panel demo-moderation-panel"><div className="panel-heading"><div><h2>Demo sample profiles</h2><p>These examples are separate from the official leaderboard and can be deleted individually.</p></div></div>{demoDeleteError && <p className="form-error" role="alert">{demoDeleteError}</p>}<div className="table-scroll"><table className="admin-table"><thead><tr><th>Sample trader</th><th>Country</th><th>Platform</th><th>Label</th><th>Action</th></tr></thead><tbody>{demoEntries.map((entry) => <tr key={entry.id}><td><b>{entry.name}</b><small>@{entry.username}</small></td><td>{entry.country}</td><td>{entry.platform}</td><td><span className="demo-only-tag">DEMO ONLY</span></td><td><button className="button button-light small" type="button" disabled={deletingDemoId === entry.id} onClick={() => void deleteDemoEntry(entry.id)}>{deletingDemoId === entry.id ? "Deleting…" : "Delete sample"}</button></td></tr>)}</tbody></table>{data && demoEntries.length === 0 && <p className="notice">No demo sample profiles remain.</p>}</div></section>
-    <section className="season-banner" id="awards"><div><span className="season-chip">Awards eligibility</span><h2>Annual Global Trader Awards</h2><p>Only Verified Real accounts are eligible. Demo and unverified accounts are excluded; award scoring is not available until ranking criteria are configured.</p></div><div className="season-kpis"><span>Verified Real required <b>Yes</b></span><span>Demo eligibility <b>No</b></span></div></section>
-    <section className="panel moderation-panel"><div className="panel-heading"><div><h2>Accounts &amp; trader moderation</h2><p>Provider-derived account status and synchronized metrics.</p></div><div className="filter-tabs">{["All", "Verifying", "Connected", "Verified", "Rejected", "Connection Failed", "Connection Unavailable", "Disconnected"].map((item) => <button className={filter === item ? "active" : ""} onClick={() => setFilter(item)} key={item}>{item}</button>)}</div></div><div className="table-scroll"><table className="admin-table"><thead><tr><th>Trader</th><th>Platform &amp; server</th><th>Class</th><th className="right">ROI</th><th className="right">Max DD</th><th>Synchronization</th><th>Status</th></tr></thead><tbody>{accounts.map((account) => <tr key={account.id}><td><b>{account.name}</b><small>{account.country} · {account.email}</small></td><td><b>{account.broker}</b><small>{account.id}</small></td><td>{account.type}</td><td className="right">{account.roi == null ? "—" : `${account.roi.toFixed(2)}%`}</td><td className="right">{account.drawdown == null ? "—" : `${account.drawdown.toFixed(2)}%`}</td><td>{account.audit}</td><td><span className={`status-tag ${account.status.toLowerCase().replace(/ /g, "-")}`}>{account.status}</span></td></tr>)}</tbody></table>{!accounts.length && <p className="notice">No accounts match this status.</p>}</div></section>
-    <p className="demo-caption">All listed statuses and metrics are read from the database. No verification or performance data is manually generated.</p>
-  </main>;
+  return <div className="admin-console-shell">
+    <aside className="admin-sidebar">
+      <Link className="admin-sidebar-brand" to="/admin"><BrandLogo /><span>Control<span>Center</span></span></Link>
+      <div className="admin-sidebar-status"><span className="pulse-dot" />Admin overview</div>
+      <nav className="admin-sidebar-nav" aria-label="Admin navigation">
+        <span className="admin-nav-label">Control Center</span>
+        <a className="admin-sidebar-link active" href="#admin-overview"><Icon>dashboard</Icon><span>Overview &amp; metrics</span></a>
+        <a className="admin-sidebar-link" href="#registered-traders"><Icon>manage_accounts</Icon><span>Trader management</span></a>
+        <a className="admin-sidebar-link" href="#verified-accounts"><Icon>monitoring</Icon><span>Account verification</span></a>
+        <a className="admin-sidebar-link" href="#demo-profiles"><Icon>science</Icon><span>Demo profiles</span></a>
+        <span className="admin-nav-label">Public platform</span>
+        <Link className="admin-sidebar-link" to="/"><Icon>leaderboard</Icon><span>Public leaderboard</span></Link>
+        <Link className="admin-sidebar-link" to="/register"><Icon>how_to_reg</Icon><span>Trader registration</span></Link>
+      </nav>
+      <div className="admin-sidebar-user">
+        <span className="admin-user-avatar"><Icon>shield_person</Icon></span>
+        <span><b>Admin console</b><small>Authenticated session</small></span>
+        <button type="button" aria-label="Sign out" onClick={logout}><Icon>logout</Icon></button>
+      </div>
+    </aside>
+    <div className="admin-workspace">
+      <header className="admin-console-header">
+        <div><b>Executive overview</b><span>Protected trader records · Provider-sourced data</span></div>
+        <Link className="button button-light small" to="/">Public leaderboard <Icon>open_in_new</Icon></Link>
+      </header>
+      <main className="portal-page admin-page admin-dashboard">
+        {error && <LoadError message={error} />}
+        {logoutError && <p className="form-error" role="alert">{logoutError}</p>}
+        <section className="admin-hero" id="admin-overview">
+          <div>
+            <span className="admin-hero-eyebrow"><Icon>shield</Icon> Administration · Live overview</span>
+            <h1>Super Admin Control Center</h1>
+            <p>Review provider-synchronized account status and manage platform settings. Registered trader profiles and leaderboard participation are protected from administrator deletion.</p>
+          </div>
+          <div className="admin-hero-actions">
+            <span className={`admin-sync-status ${data?.synchronizationEnabled ? "configured" : ""}`}><span />{data ? data.synchronizationEnabled ? "Synchronization configured" : "Synchronization unavailable" : "Loading synchronization status"}</span>
+            <button className="button button-primary" type="button" onClick={() => setReload((current) => current + 1)}><Icon>refresh</Icon> Refresh overview</button>
+          </div>
+        </section>
+        <section className="admin-metric-grid" aria-label="Platform overview metrics">
+          <Metric title="Registered traders" value={`${data?.registeredTraders ?? "—"}`} note="Registered profiles" icon="groups" />
+          <Metric title="Verified Real traders" value={`${data?.verifiedTraders ?? "—"}`} note="Provider-confirmed" icon="verified_user" green />
+          <Metric title="Pending verifications" value={`${data?.pendingVerifications ?? "—"}`} note="Awaiting provider status" icon="hourglass_top" />
+          <Metric title="Connection failures" value={`${data?.flaggedAccounts ?? "—"}`} note="Provider-reported" icon="warning" />
+          <Metric title="Connected accounts" value={`${data?.accounts.length ?? "—"}`} note="Accounts in overview" icon="hub" />
+          <Metric title="Demo-only profiles" value={`${data?.demoEntries.length ?? "—"}`} note="Separate from rankings" icon="science" />
+        </section>
+        <nav className="admin-workspace-tabs" aria-label="Dashboard sections">
+          <a className="active" href="#admin-overview"><Icon>dashboard</Icon>Overview</a>
+          <a href="#registered-traders"><Icon>manage_accounts</Icon>Trader management</a>
+          <a href="#verified-accounts"><Icon>verified_user</Icon>Account verification</a>
+          <a href="#demo-profiles"><Icon>science</Icon>Demo samples</a>
+        </nav>
+        <div className="admin-dashboard-grid">
+          <div className="admin-dashboard-primary">
+            <section className="panel trader-moderation-panel admin-dashboard-panel" id="registered-traders">
+              <div className="admin-panel-heading">
+                <div><span className="admin-panel-icon"><Icon>groups</Icon></span><div><h2>Registered traders</h2><p>Profiles and leaderboard participation are protected from admin deletion.</p></div></div>
+                <span className="admin-record-count">{data?.registeredTraders ?? "—"} total</span>
+              </div>
+              <div className="admin-table-tools">
+                <label className="admin-search"><Icon>search</Icon><input aria-label="Search traders and accounts" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, username, email or account…" /></label>
+                <span>{traders.length} shown</span>
+              </div>
+              <div className="table-scroll"><table className="admin-table"><thead><tr><th>Trader</th><th>Email</th><th>Country</th></tr></thead><tbody>{traders.map((trader) => <tr key={trader.id}><td><b>{trader.name}</b><small>@{trader.username}</small></td><td>{trader.email}</td><td>{trader.country}</td></tr>)}</tbody></table>{data && traders.length === 0 && <p className="notice">{data.traders.length ? "No traders match your search." : "No registered traders."}</p>}</div>
+            </section>
+            <section className="panel moderation-panel admin-dashboard-panel" id="verified-accounts">
+              <div className="admin-panel-heading admin-accounts-heading">
+                <div><span className="admin-panel-icon"><Icon>monitoring</Icon></span><div><h2>Accounts &amp; verification</h2><p>Provider-derived account status and synchronized metrics.</p></div></div>
+                <div className="filter-tabs">{["All", "Verifying", "Connected", "Verified", "Rejected", "Connection Failed", "Connection Unavailable", "Disconnected"].map((item) => <button className={filter === item ? "active" : ""} onClick={() => setFilter(item)} key={item}>{item}</button>)}</div>
+              </div>
+              <div className="table-scroll"><table className="admin-table"><thead><tr><th>Trader</th><th>Platform &amp; server</th><th>Class</th><th className="right">ROI</th><th className="right">Max DD</th><th>Synchronization</th><th>Status</th></tr></thead><tbody>{accounts.map((account) => <tr key={account.id}><td><b>{account.name}</b><small>{account.country} · {account.email}</small></td><td><b>{account.broker}</b><small>{account.id}</small></td><td>{account.type}</td><td className="right">{account.roi == null ? "—" : `${account.roi.toFixed(2)}%`}</td><td className="right">{account.drawdown == null ? "—" : `${account.drawdown.toFixed(2)}%`}</td><td>{account.audit}</td><td><span className={`status-tag ${account.status.toLowerCase().replace(/ /g, "-")}`}>{account.status}</span></td></tr>)}</tbody></table>{data && !accounts.length && <p className="notice">No accounts match this status or search.</p>}</div>
+            </section>
+          </div>
+          <aside className="admin-dashboard-secondary">
+            <section className="panel demo-moderation-panel admin-dashboard-panel" id="demo-profiles">
+              <div className="admin-panel-heading">
+                <div><span className="admin-panel-icon"><Icon>science</Icon></span><div><h2>Demo sample profiles</h2><p>Separate from the public leaderboard.</p></div></div>
+                <span className="demo-only-tag">DEMO ONLY</span>
+              </div>
+              {demoDeleteError && <p className="form-error" role="alert">{demoDeleteError}</p>}
+              <div className="table-scroll"><table className="admin-table"><thead><tr><th>Sample trader</th><th>Country</th><th>Platform</th><th>Action</th></tr></thead><tbody>{demoEntries.map((entry) => <tr key={entry.id}><td><b>{entry.name}</b><small>@{entry.username}</small></td><td>{entry.country}</td><td>{entry.platform}</td><td><button className="button button-light small" type="button" disabled={deletingDemoId === entry.id} onClick={() => void deleteDemoEntry(entry.id)}>{deletingDemoId === entry.id ? "Deleting…" : "Delete sample"}</button></td></tr>)}</tbody></table>{data && demoEntries.length === 0 && <p className="notice">No demo sample profiles remain.</p>}</div>
+            </section>
+            <section className="season-banner admin-protection-card" id="awards">
+              <div><span className="season-chip">Eligibility rules</span><h2>Verified account standards</h2><p>Only provider-verified Real accounts qualify for the public leaderboard. Demo and unverified accounts remain separate.</p></div>
+              <div className="season-kpis"><span>Verified Real required <b>Yes</b></span><span>Demo ranked <b>No</b></span></div>
+            </section>
+          </aside>
+        </div>
+        <p className="demo-caption">Displayed account statuses and performance metrics are sourced from the backend. No verification or performance data is manually generated.</p>
+      </main>
+    </div>
+  </div>;
 }
 
 function AdminGate() {
