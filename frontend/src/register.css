@@ -16,6 +16,7 @@
 .admin-login-note{margin:18px 0;color:var(--muted);font-size:10px;line-height:1.6}
 @media(max-width:560px){.admin-login-panel{padding:22px 17px}}
 .form-grid>label small{color:#718095;font-size:10px;font-weight:400;line-height:1.55}.form-grid input:disabled{background:#f3f5f6;color:#788595;cursor:not-allowed}.account-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.button:disabled{cursor:not-allowed;opacity:.55;transform:none}
+.registration-section+.registration-section{border-top:1px solid var(--line)}.registration-section .form-actions{flex-wrap:wrap}.registration-section .form-actions .text-link{padding:8px 0}
 .single-leader{grid-template-columns:minmax(0,1fr)}
 .negative{color:#b43e37}
 .account-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin:18px 0;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}

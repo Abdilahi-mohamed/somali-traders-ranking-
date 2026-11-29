@@ -1,5 +1,6 @@
 export type Trader = {
   id: string;
+  username: string;
   name: string;
   initials: string;
   country: string;

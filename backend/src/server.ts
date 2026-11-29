@@ -3,7 +3,7 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
 import { getAdminFromAccessToken, InvalidAdminCredentialsError, loginAdmin, adminLoginSchema, adminRegistrationSchema, AdminRegistrationUnavailableError, DuplicateAdminUsernameError, isAdminRegistrationAvailable, provisionInitialAdmin, registerInitialAdmin } from "./adminAuth.js";
-import { getAdminOverview, setLeaderboardBan } from "./adminOverview.js";
+import { getAdminOverview } from "./adminOverview.js";
 import { deleteDemoLeaderboardEntry, listDemoLeaderboardEntries } from "./demoLeaderboard.js";
 import { AuthConfigurationError, validateAuthConfiguration } from "./authTokens.js";
 import { config, isMetaApiConfigured } from "./config.js";
@@ -11,6 +11,7 @@ import { listLeaderboard } from "./leaderboard.js";
 import { DuplicateEmailError, DuplicateTradingAccountError, DuplicateUsernameError, registerTrader, registrationSchema } from "./registration.js";
 import { closeMongo, getMongoCollections, MongoConfigurationError } from "./mongo.js";
 import { getTraderFromAccessToken, InvalidTraderCredentialsError, loginTrader, traderLoginSchema } from "./traderAuth.js";
+import { deleteOwnedTraderProfile, DuplicateTraderProfileFieldError, getOwnedTraderProfile, TraderProfileDeletionError, traderProfileUpdateSchema, updateOwnedTraderProfile } from "./traderProfile.js";
 import { addOwnedTradingAccount, connectOwnedTradingAccount, disconnectOwnedTradingAccount, listOwnedTradingAccounts, listOwnedTradingHistory, listOwnedTradingOpenPositions, metaApiIntegrationStatus, parseConnectionInput, refreshOwnedTradingAccount, setOwnedAccountBalanceVisibility, synchronizeConnectedAccounts } from "./tradingAccounts.js";
 import { z } from "zod";
 
@@ -255,24 +256,8 @@ app.get("/api/admin/overview", requireAdmin, (_request, response, next) => {
   void getAdminOverview().then((overview) => response.json(overview)).catch(next);
 });
 
-app.patch("/api/admin/traders/:traderId/ban", requireAdmin, (request, response, next) => {
-  const parsed = z.object({ banned: z.boolean() }).strict().safeParse(request.body);
-  if (!parsed.success) {
-    response.status(400).json({ error: "Choose whether to ban or restore this trader." });
-    return;
-  }
-  const traderId = Array.isArray(request.params.traderId) ? request.params.traderId[0] : request.params.traderId;
-  if (!traderId) {
-    response.status(400).json({ error: "Invalid trader ID." });
-    return;
-  }
-  void setLeaderboardBan(traderId, parsed.data.banned).then((updated) => {
-    if (!updated) {
-      response.status(404).json({ error: "Trader not found." });
-      return;
-    }
-    response.json({ banned: parsed.data.banned });
-  }).catch(next);
+app.patch("/api/admin/traders/:traderId/ban", requireAdmin, (_request, response) => {
+  response.status(403).json({ error: "Administrator leaderboard removal is disabled." });
 });
 
 app.delete("/api/admin/leaderboard-demo/:entryId", requireAdmin, (request, response, next) => {
@@ -305,6 +290,53 @@ app.post("/api/trader/login", traderLoginLimiter, (request, response, next) => {
     }
     if (error instanceof MongoConfigurationError || error instanceof AuthConfigurationError) {
       response.status(503).json({ error: error.message });
+      return;
+    }
+    next(error);
+  });
+});
+
+app.get("/api/trader/profile", requireTrader, (request, response, next) => {
+  void getOwnedTraderProfile(response.locals.traderUser.user_id).then((profile) => {
+    if (!profile) {
+      response.status(404).json({ error: "Trader profile not found." });
+      return;
+    }
+    response.json({ profile });
+  }).catch(next);
+});
+
+app.patch("/api/trader/profile", requireTrader, (request, response, next) => {
+  const parsed = traderProfileUpdateSchema.safeParse(request.body);
+  if (!parsed.success) {
+    response.status(400).json({ error: "Please check your profile details.", issues: parsed.error.issues.map(({ path, message }) => ({ path, message })) });
+    return;
+  }
+  void updateOwnedTraderProfile(response.locals.traderUser.user_id, parsed.data).then((profile) => {
+    if (!profile) {
+      response.status(404).json({ error: "Trader profile not found." });
+      return;
+    }
+    response.json({ profile });
+  }).catch((error: unknown) => {
+    if (error instanceof DuplicateTraderProfileFieldError) {
+      response.status(409).json({ error: error.message });
+      return;
+    }
+    next(error);
+  });
+});
+
+app.delete("/api/trader/profile", requireTrader, (request, response, next) => {
+  void deleteOwnedTraderProfile(response.locals.traderUser.user_id).then((deleted) => {
+    if (!deleted) {
+      response.status(404).json({ error: "Trader profile not found." });
+      return;
+    }
+    response.status(204).end();
+  }).catch((error: unknown) => {
+    if (error instanceof TraderProfileDeletionError) {
+      response.status(error.statusCode).json({ error: error.message });
       return;
     }
     next(error);

@@ -18,7 +18,6 @@ export interface TraderProfileDocument {
   social_profile?: string;
   profile_picture_data?: string;
   profile_picture_type?: string;
-  leaderboard_banned_at?: string;
   status: string;
   consent_at: string;
   created_at: string;
@@ -329,7 +328,6 @@ export async function getMongoCollections(): Promise<MongoCollections> {
       social_profile: String,
       profile_picture_data: String,
       profile_picture_type: String,
-      leaderboard_banned_at: String,
       status: { type: String, required: true },
       consent_at: { type: String, required: true },
       created_at: { type: String, required: true },
