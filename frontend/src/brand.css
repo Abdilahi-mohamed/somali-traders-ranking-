@@ -278,6 +278,36 @@ select:focus-visible {
   text-decoration: underline;
 }
 
+.profile-name-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.demo-label {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #fcd34d;
+  border-radius: 999px;
+  padding: 3px 6px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  line-height: 1.2;
+  vertical-align: middle;
+}
+
+.demo-leaderboard-note {
+  margin: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .profile-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -746,6 +776,11 @@ html.dark .admin-table th {
   background: #191f2f;
   color: #aeb8cc;
   border-color: #2e3545;
+}
+
+html.dark .demo-leaderboard-note {
+  border-color: #2e3545;
+  color: #aeb8cc;
 }
 
 html.dark .leader-table td,

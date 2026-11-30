@@ -29,6 +29,32 @@ type DemoLeaderboardEntry = {
   account: string;
 };
 
+type DemoLeaderboardTrader = Trader & {
+  demo: {
+    position: number;
+    totalTrades: number;
+    tradingPeriod: string;
+  };
+};
+
+function demoPortrait(background: string, skin: string, hair: string, shirt: string) {
+  const image = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" rx="48" fill="${background}"/><path d="M12 96c3-20 16-31 36-31s33 11 36 31" fill="${shirt}"/><path d="M31 40c0-15 7-24 18-24 13 0 19 9 19 24v10c0 14-8 23-19 23S31 64 31 50z" fill="${skin}"/><path d="M29 43c-3-18 6-31 20-31 15 0 24 11 21 29l-4-7c-8 0-17-4-22-10-3 7-8 12-15 15z" fill="${hair}"/><path d="M40 48h2m15 0h2" stroke="#382a28" stroke-width="3" stroke-linecap="round"/><path d="M44 59c3 2 7 2 10 0" fill="none" stroke="#8a5148" stroke-width="2" stroke-linecap="round"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(image)}`;
+}
+
+const demoLeaderboardTraders: DemoLeaderboardTrader[] = [
+  { id: "demo-ayaan-jama", username: "demo_ayaan_jama", name: "Ayaan Jama", initials: "AJ", country: "Somalia", profilePicture: demoPortrait("#d7efe5", "#8d5c43", "#202126", "#0f766e"), account: "Pepperstone", platform: "MT5", roi: 148.6, drawdown: 8.7, winRate: 68.2, balance: 24860, pnl: 14860, currency: "USD", demo: { position: 1, totalTrades: 642, tradingPeriod: "Jan 2024 – Oct 2025" } },
+  { id: "demo-abdirahman-noor", username: "demo_abdirahman_noor", name: "Abdirahman Noor", initials: "AN", country: "Kenya", profilePicture: demoPortrait("#e2e8f0", "#704b37", "#17191d", "#334155"), account: "IC Markets", platform: "MT5", roi: 112.4, drawdown: 10.1, winRate: 64.8, balance: 21240, pnl: 11240, currency: "USD", demo: { position: 2, totalTrades: 518, tradingPeriod: "Mar 2024 – Oct 2025" } },
+  { id: "demo-sahra-mohamed", username: "demo_sahra_mohamed", name: "Sahra Mohamed", initials: "SM", country: "Djibouti", profilePicture: demoPortrait("#f5e6d5", "#95664f", "#252329", "#9a3412"), account: "Exness", platform: "MT5", roi: 94.8, drawdown: 7.9, winRate: 71.3, balance: 19480, pnl: 9480, currency: "USD", demo: { position: 3, totalTrades: 734, tradingPeriod: "Feb 2024 – Oct 2025" } },
+  { id: "demo-yusuf-hassan", username: "demo_yusuf_hassan", name: "Yusuf Hassan", initials: "YH", country: "Ethiopia", profilePicture: demoPortrait("#dbeafe", "#80543f", "#292321", "#1d4ed8"), account: "HFM", platform: "MT4", roi: 81.2, drawdown: 12.4, winRate: 62.7, balance: 18120, pnl: 8120, currency: "USD", demo: { position: 4, totalTrades: 486, tradingPeriod: "Apr 2024 – Oct 2025" } },
+  { id: "demo-hodan-ali", username: "demo_hodan_ali", name: "Hodan Ali", initials: "HA", country: "Tanzania", profilePicture: demoPortrait("#fce7f3", "#9b6b50", "#292427", "#be185d"), account: "XM", platform: "MT5", roi: 68.7, drawdown: 9.6, winRate: 66.1, balance: 16870, pnl: 6870, currency: "USD", demo: { position: 5, totalTrades: 593, tradingPeriod: "May 2024 – Oct 2025" } },
+  { id: "demo-mohamed-aden", username: "demo_mohamed_aden", name: "Mohamed Aden", initials: "MA", country: "Uganda", profilePicture: demoPortrait("#e0f2fe", "#754b39", "#1d1b1b", "#0369a1"), account: "AvaTrade", platform: "MT5", roi: 54.3, drawdown: 14.2, winRate: 59.8, balance: 15430, pnl: 5430, currency: "USD", demo: { position: 6, totalTrades: 407, tradingPeriod: "Jan 2024 – Oct 2025" } },
+  { id: "demo-fadumo-omar", username: "demo_fadumo_omar", name: "Fadumo Omar", initials: "FO", country: "Rwanda", profilePicture: demoPortrait("#ede9fe", "#8c5e47", "#28252b", "#6d28d9"), account: "FXTM", platform: "MT4", roi: 42.6, drawdown: 11.8, winRate: 63.4, balance: 14260, pnl: 4260, currency: "USD", demo: { position: 7, totalTrades: 352, tradingPeriod: "Jun 2024 – Oct 2025" } },
+  { id: "demo-ismail-warsame", username: "demo_ismail_warsame", name: "Ismail Warsame", initials: "IW", country: "South Africa", profilePicture: demoPortrait("#dcfce7", "#85563d", "#1f1d1c", "#15803d"), account: "OANDA", platform: "MT5", roi: 31.8, drawdown: 16.3, winRate: 57.6, balance: 13180, pnl: 3180, currency: "USD", demo: { position: 8, totalTrades: 298, tradingPeriod: "Aug 2024 – Oct 2025" } },
+  { id: "demo-nimco-abdi", username: "demo_nimco_abdi", name: "Nimco Abdi", initials: "NA", country: "Nigeria", profilePicture: demoPortrait("#ffedd5", "#99644c", "#252126", "#c2410c"), account: "FP Markets", platform: "MT5", roi: 24.5, drawdown: 13.1, winRate: 61.2, balance: 12450, pnl: 2450, currency: "USD", demo: { position: 9, totalTrades: 276, tradingPeriod: "Sep 2024 – Oct 2025" } },
+  { id: "demo-mustafa-isak", username: "demo_mustafa_isak", name: "Mustafa Isak", initials: "MI", country: "Ghana", profilePicture: demoPortrait("#fef3c7", "#795039", "#272321", "#a16207"), account: "Tickmill", platform: "MT4", roi: 18.9, drawdown: 17.5, winRate: 55.9, balance: 11890, pnl: 1890, currency: "USD", demo: { position: 10, totalTrades: 221, tradingPeriod: "Oct 2024 – Oct 2025" } }
+];
+
 type OwnerTraderProfile = {
   fullName: string;
   username: string;
@@ -180,7 +206,7 @@ function Leaderboard() {
   const [searchInput, setSearchInput] = useState("");
   const [query, setQuery] = useState("");
   const [country, setCountry] = useState("all");
-  const [selectedTrader, setSelectedTrader] = useState<Trader | null>(null);
+  const [selectedTrader, setSelectedTrader] = useState<Trader | DemoLeaderboardTrader | null>(null);
   const [ownerProfile, setOwnerProfile] = useState<OwnerTraderProfile | null>(null);
   const [deletedTraderIds, setDeletedTraderIds] = useState<Record<string, boolean>>({});
   const [profileToken, setProfileToken] = useState("");
@@ -204,9 +230,12 @@ function Leaderboard() {
   const countriesRepresented = new Set(verifiedTraders.map((trader) => trader.country)).size;
   const positiveRoiCount = verifiedTraders.filter((trader) => trader.roi > 0).length;
   const accountsWithPnl = verifiedTraders.filter((trader) => trader.pnl !== null).length;
-  const rows = verifiedTraders
-    .filter((trader) => trader.name.toLowerCase().includes(query.toLowerCase()))
-    .filter((trader) => country === "all" || trader.country.toLowerCase() === country.toLowerCase());
+  const matchesFilters = (trader: Trader) =>
+    trader.name.toLowerCase().includes(query.toLowerCase()) &&
+    (country === "all" || trader.country.toLowerCase() === country.toLowerCase());
+  const matchingVerifiedTraders = verifiedTraders.filter(matchesFilters);
+  const matchingDemoTraders = demoLeaderboardTraders.filter(matchesFilters);
+  const rows = [...matchingVerifiedTraders, ...matchingDemoTraders];
   return <main className="public-page">
     <section className="ranking-hero">
       <div className="ranking-hero-copy">
@@ -228,18 +257,24 @@ function Leaderboard() {
         <form className="filter-main leaderboard-search" onSubmit={(event) => { event.preventDefault(); setQuery(searchInput.trim()); }}>
           <label className="searchbox"><Icon>search</Icon><input aria-label="Search traders by name" placeholder="Search trader name..." value={searchInput} onChange={(event) => setSearchInput(event.target.value)} /></label>
           <button className="button button-primary small" type="submit">Search</button>
-          <select aria-label="Filter by country" value={country} onChange={(event) => setCountry(event.target.value)}><option value="all">All countries</option>{[...new Set(verifiedTraders.map((trader) => trader.country))].sort().map((item) => <option value={item.toLowerCase()} key={item}>{item}</option>)}</select>
+          <select aria-label="Filter by country" value={country} onChange={(event) => setCountry(event.target.value)}><option value="all">All countries</option>{[...new Set([...verifiedTraders, ...demoLeaderboardTraders].map((trader) => trader.country))].sort().map((item) => <option value={item.toLowerCase()} key={item}>{item}</option>)}</select>
         </form>
-        <div className="tag-row"><span className="eyebrow">Ranking filter</span><span className="chip active-chip"><Icon>verified</Icon> Verified Live/Real</span><span className="chip">{data ? rows.length : "—"} matching accounts</span></div>
+        <div className="tag-row"><span className="eyebrow">Ranking filter</span><span className="chip active-chip"><Icon>verified</Icon> Verified Live/Real + DEMO profiles</span><span className="chip">{rows.length} matching profiles</span></div>
       </section>
       <section className="leader-layout single-leader">
         <div className="table-card" id="leaderboard-table">
-          <div className="table-heading"><div><h2 className="public-leaderboard-title">Public Leaderboard</h2><span className="status-tag">{data ? `${verifiedTraders.length.toLocaleString()} accounts` : "Loading accounts"}</span></div><span className="sync-status"><Icon>verified_user</Icon> Provider-verified data</span></div>
+          <div className="table-heading"><div><h2 className="public-leaderboard-title">Public Leaderboard</h2><span className="status-tag">{data ? `${verifiedTraders.length.toLocaleString()} verified · ${demoLeaderboardTraders.length} DEMO` : `${demoLeaderboardTraders.length} DEMO · Loading live accounts`}</span></div><span className="sync-status"><Icon>verified_user</Icon> Live verified + DEMO sample profiles</span></div>
+          <p className="demo-leaderboard-note">DEMO profiles are fictional examples with illustrative statistics. They are not provider-verified accounts and are ranked separately from live traders.</p>
           <div className="table-scroll"><table className="leader-table"><thead><tr><th>Rank</th><th>Trader &amp; country</th><th>Broker / platform</th><th className="right">ROI</th><th className="right">Total PNL</th><th className="right">Observed Max DD</th><th className="right">Win rate</th><th className="right">Balance</th></tr></thead><tbody>
-            {rows.map((trader, index) => <tr key={trader.id}><td><span className={`rank ${index < 3 ? `rank-${index + 1}` : ""}`}>{index + 1}</span></td><td><div className="person-cell"><span className="avatar">{trader.profilePicture ? <img src={trader.profilePicture} alt="" /> : trader.initials}</span><span><button className="profile-name-button" type="button" onClick={() => setSelectedTrader(trader)}>{trader.name}</button><small>{trader.country}</small></span></div></td><td><b>{trader.account}</b><small>{trader.platform} · Read-only</small></td><td className={`right ${trader.roi >= 0 ? "positive" : "negative"}`}>{trader.roi.toFixed(2)}%</td><td className="right">{trader.pnl == null ? "—" : `${trader.pnl.toLocaleString()} ${trader.currency ?? ""}`}</td><td className="right">{trader.drawdown == null ? "—" : `${trader.drawdown.toFixed(2)}%`}</td><td className="right">{trader.winRate == null ? "—" : `${trader.winRate.toFixed(2)}%`}</td><td className="right">{trader.balance == null ? "—" : `${trader.balance.toLocaleString()} ${trader.currency ?? ""}`}</td></tr>)}
-            {!rows.length && <tr><td className="empty-row" colSpan={8}>{data ? verifiedTraders.length ? "No verified accounts match your search and country filters." : "No Verified Real accounts are available yet. Only accounts confirmed by the provider qualify." : "Loading provider-verified accounts…"}</td></tr>}
+            {rows.map((trader, index) => {
+              const demoDetails = demoLeaderboardTraders.find((demoTrader) => demoTrader.id === trader.id)?.demo;
+              const isDemo = Boolean(demoDetails);
+              const rank = demoDetails ? demoDetails.position : matchingVerifiedTraders.indexOf(trader) + 1;
+              return <tr key={trader.id}><td><span className={`rank ${rank <= 3 ? `rank-${rank}` : ""}`}>{rank}</span></td><td><div className="person-cell"><span className="avatar">{trader.profilePicture ? <img src={trader.profilePicture} alt="" /> : trader.initials}</span><span><span className="profile-name-line"><button className="profile-name-button" type="button" onClick={() => setSelectedTrader(trader)}>{trader.name}</button>{isDemo && <b className="demo-label">DEMO</b>}</span><small>{trader.country}{isDemo ? ` · Demo rank ${rank}` : ""}</small>{demoDetails && <small>{demoDetails.totalTrades.toLocaleString()} trades · {demoDetails.tradingPeriod}</small>}</span></div></td><td><b>{trader.account}</b><small>{trader.platform}{isDemo ? "" : " · Read-only"}</small></td><td className={`right ${trader.roi >= 0 ? "positive" : "negative"}`}>{trader.roi.toFixed(2)}%</td><td className="right">{trader.pnl == null ? "—" : `${trader.pnl.toLocaleString()} ${trader.currency ?? ""}`}</td><td className="right">{trader.drawdown == null ? "—" : `${trader.drawdown.toFixed(2)}%`}</td><td className="right">{trader.winRate == null ? "—" : `${trader.winRate.toFixed(2)}%`}</td><td className="right">{trader.balance == null ? "—" : `${trader.balance.toLocaleString()} ${trader.currency ?? ""}`}</td></tr>;
+            })}
+            {!rows.length && <tr><td className="empty-row" colSpan={8}>No profiles match your search and country filters.</td></tr>}
           </tbody></table></div>
-          <div className="table-footer"><span>Showing {rows.length} of {verifiedTraders.length} Verified Real accounts</span><span>Metrics are provider-synchronized</span></div>
+          <div className="table-footer"><span>Showing {rows.length} profiles · {matchingVerifiedTraders.length} verified · {matchingDemoTraders.length} DEMO</span><span>DEMO profiles are examples only</span></div>
         </div>
       </section>
     </section>
@@ -275,14 +310,15 @@ function TraderProfileModal({
   onUpdated,
   onDeleted
 }: {
-  trader: Trader | null;
+  trader: Trader | DemoLeaderboardTrader | null;
   ownerProfile: OwnerTraderProfile | null;
   accessToken: string;
   onClose: () => void;
   onUpdated: (profile: OwnerTraderProfile) => void;
   onDeleted: () => void;
 }) {
-  const isOwner = Boolean(accessToken && ownerProfile && (!trader || ownerProfile.username.toLowerCase() === trader.username.toLowerCase()));
+  const demoDetails = trader ? demoLeaderboardTraders.find((demoTrader) => demoTrader.id === trader.id)?.demo : null;
+  const isOwner = Boolean(!demoDetails && accessToken && ownerProfile && (!trader || ownerProfile.username.toLowerCase() === trader.username.toLowerCase()));
   const [menuOpen, setMenuOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ fullName: "", username: "", email: "", phone: "", country: "" });
@@ -374,7 +410,7 @@ function TraderProfileModal({
       <div className="profile-modal-heading">
         <div className="profile-modal-person">
           <span className="avatar">{displayPicture ? <img src={displayPicture} alt="" /> : initials}</span>
-          <div><h2 id="trader-profile-title">{displayName}</h2><p>{displayCountry}</p></div>
+          <div><h2 id="trader-profile-title">{displayName} {demoDetails && <span className="demo-label">DEMO</span>}</h2><p>{displayCountry}</p></div>
         </div>
         <div className="profile-modal-actions">
           {isOwner && <div className="profile-menu-wrap">
@@ -405,6 +441,12 @@ function TraderProfileModal({
           <div><small>Total PNL</small><b>{trader.pnl == null ? "—" : `${trader.pnl.toLocaleString()} ${trader.currency ?? ""}`}</b></div>
           <div><small>Observed max drawdown</small><b>{trader.drawdown == null ? "—" : `${trader.drawdown.toFixed(2)}%`}</b></div>
           <div><small>Win rate</small><b>{trader.winRate == null ? "—" : `${trader.winRate.toFixed(2)}%`}</b></div>
+          {demoDetails && <>
+            <div><small>Account balance</small><b>{trader.balance?.toLocaleString()} {trader.currency}</b></div>
+            <div><small>Demo ranking position</small><b>#{demoDetails.position} of {demoLeaderboardTraders.length}</b></div>
+            <div><small>Total trades</small><b>{demoDetails.totalTrades.toLocaleString()}</b></div>
+            <div><small>Trading period</small><b>{demoDetails.tradingPeriod}</b></div>
+          </>}
         </div>}
         {isOwner && ownerProfile && <div className="profile-owner-details"><h3>Your submitted information</h3><p><span>Full name</span><b>{ownerProfile.fullName}</b></p><p><span>Email</span><b>{ownerProfile.email}</b></p><p><span>Phone</span><b>{ownerProfile.phone}</b></p></div>}
         {error && <p className="form-error" role="alert">{error}</p>}
