@@ -127,6 +127,9 @@ function Header() {
     <Link className="brand" to="/"><BrandLogo /></Link>
     <nav className="topnav">
       <NavLink to="/">Leaderboard</NavLink>
+      <NavLink to="/register">Register as trader</NavLink>
+      <NavLink to="/dashboard">Trader portal</NavLink>
+      <NavLink to="/admin/login">Admin console</NavLink>
     </nav>
     <div className="top-actions"><Link className="button button-primary small" to="/register">Register <Icon>arrow_forward</Icon></Link></div>
   </header>;
@@ -174,7 +177,6 @@ function LoadError({ message }: { message: string }) {
 function Leaderboard() {
   const [leaderboardReload, setLeaderboardReload] = useState(0);
   const { data, error } = useApi<{ traders: Trader[]; total: number }>("/api/leaderboard", leaderboardReload);
-  const { data: demoData, error: demoError } = useApi<{ entries: DemoLeaderboardEntry[] }>("/api/leaderboard/demo");
   const [searchInput, setSearchInput] = useState("");
   const [query, setQuery] = useState("");
   const [country, setCountry] = useState("all");
@@ -198,14 +200,27 @@ function Leaderboard() {
       });
     return () => { active = false; };
   }, []);
-  const rows = (data?.traders ?? [])
-    .filter((trader) => !deletedTraderIds[trader.id])
+  const verifiedTraders = (data?.traders ?? []).filter((trader) => !deletedTraderIds[trader.id]);
+  const countriesRepresented = new Set(verifiedTraders.map((trader) => trader.country)).size;
+  const positiveRoiCount = verifiedTraders.filter((trader) => trader.roi > 0).length;
+  const accountsWithPnl = verifiedTraders.filter((trader) => trader.pnl !== null).length;
+  const rows = verifiedTraders
     .filter((trader) => trader.name.toLowerCase().includes(query.toLowerCase()))
     .filter((trader) => country === "all" || trader.country.toLowerCase() === country.toLowerCase());
   return <main className="public-page">
     <section className="ranking-hero">
-      <div className="ranking-hero-copy"><p className="eyebrow">Somalia &amp; global diaspora</p><h1>Somali Traders Ranking</h1><p>SomaliTraders Rank is a trader verification and performance ranking platform designed to showcase verified Forex and Crypto traders. It provides transparent performance statistics, verified trading records, and a public leaderboard to recognize outstanding trading performance.</p><Link className="button button-primary" to="/register"><Icon>person_add</Icon> Register as a trader</Link></div>
-      <img className="ranking-hero-logo" src="/somtraders-logo.png" width={300} height={100} alt="SOMTRADERS Forex & Commodities" />
+      <div className="ranking-hero-copy">
+        <div className="ranking-hero-status"><span><i />Verified Real accounts only</span><span><Icon>lock</Icon>Read-only broker data</span></div>
+        <div className="ranking-hero-title-row"><h1>Discover. Compare. <span>Rank.</span></h1><BrandLogo /></div>
+        <p>Explore provider-verified trading performance and compare eligible trader accounts. Performance metrics appear only when confirmed broker data is available.</p>
+        <div className="ranking-hero-actions"><a className="button button-primary" href="#leaderboard-table"><Icon>leaderboard</Icon> Explore leaderboard</a><Link className="button button-light" to="/register"><Icon>person_add</Icon> Register as a trader</Link></div>
+      </div>
+      <div className="leaderboard-metrics" aria-label="Verified leaderboard data">
+        <div><span>Verified accounts</span><b>{data ? verifiedTraders.length.toLocaleString() : "—"}</b><small>Provider-confirmed Real accounts</small></div>
+        <div><span>Countries represented</span><b>{data ? countriesRepresented.toLocaleString() : "—"}</b><small>From listed trader profiles</small></div>
+        <div><span>Positive ROI accounts</span><b>{data ? positiveRoiCount.toLocaleString() : "—"}</b><small>Based on current verified data</small></div>
+        <div><span>Accounts with P&amp;L</span><b>{data ? accountsWithPnl.toLocaleString() : "—"}</b><small>Provider-reported values</small></div>
+      </div>
     </section>
     {error && <LoadError message={error} />}
     <section className="leaderboard-section">
@@ -213,28 +228,20 @@ function Leaderboard() {
         <form className="filter-main leaderboard-search" onSubmit={(event) => { event.preventDefault(); setQuery(searchInput.trim()); }}>
           <label className="searchbox"><Icon>search</Icon><input aria-label="Search traders by name" placeholder="Search trader name..." value={searchInput} onChange={(event) => setSearchInput(event.target.value)} /></label>
           <button className="button button-primary small" type="submit">Search</button>
-          <select aria-label="Filter by country" value={country} onChange={(event) => setCountry(event.target.value)}><option value="all">All countries</option>{[...new Set((data?.traders ?? []).map((trader) => trader.country))].sort().map((item) => <option value={item.toLowerCase()} key={item}>{item}</option>)}</select>
+          <select aria-label="Filter by country" value={country} onChange={(event) => setCountry(event.target.value)}><option value="all">All countries</option>{[...new Set(verifiedTraders.map((trader) => trader.country))].sort().map((item) => <option value={item.toLowerCase()} key={item}>{item}</option>)}</select>
         </form>
-        <div className="tag-row"><span className="eyebrow">Eligibility</span><span className="chip active-chip">Verified Live/Real · {data?.total ?? "—"}</span></div>
+        <div className="tag-row"><span className="eyebrow">Ranking filter</span><span className="chip active-chip"><Icon>verified</Icon> Verified Live/Real</span><span className="chip">{data ? rows.length : "—"} matching accounts</span></div>
       </section>
       <section className="leader-layout single-leader">
-        <div className="table-card">
-          <div className="table-heading"><div><h2 className="public-leaderboard-title">Public Leaderboard</h2><span className="status-tag">{data?.total ?? "—"} accounts</span></div><span className="sync-status">MetaApi data only</span></div>
+        <div className="table-card" id="leaderboard-table">
+          <div className="table-heading"><div><h2 className="public-leaderboard-title">Public Leaderboard</h2><span className="status-tag">{data ? `${verifiedTraders.length.toLocaleString()} accounts` : "Loading accounts"}</span></div><span className="sync-status"><Icon>verified_user</Icon> Provider-verified data</span></div>
           <div className="table-scroll"><table className="leader-table"><thead><tr><th>Rank</th><th>Trader &amp; country</th><th>Broker / platform</th><th className="right">ROI</th><th className="right">Total PNL</th><th className="right">Observed Max DD</th><th className="right">Win rate</th><th className="right">Balance</th></tr></thead><tbody>
-            {rows.map((trader, index) => <tr key={trader.id}><td><span className="rank">{index + 1}</span></td><td><div className="person-cell"><span className="avatar">{trader.profilePicture ? <img src={trader.profilePicture} alt="" /> : trader.initials}</span><span><button className="profile-name-button" type="button" onClick={() => setSelectedTrader(trader)}>{trader.name}</button><small>{trader.country}</small></span></div></td><td><b>{trader.account}</b><small>{trader.platform} · Read-only</small></td><td className={`right ${trader.roi >= 0 ? "positive" : "negative"}`}>{trader.roi.toFixed(2)}%</td><td className="right">{trader.pnl == null ? "—" : `${trader.pnl.toLocaleString()} ${trader.currency ?? ""}`}</td><td className="right">{trader.drawdown == null ? "—" : `${trader.drawdown.toFixed(2)}%`}</td><td className="right">{trader.winRate == null ? "—" : `${trader.winRate.toFixed(2)}%`}</td><td className="right">{trader.balance == null ? "—" : `${trader.balance.toLocaleString()} ${trader.currency ?? ""}`}</td></tr>)}
-            {!rows.length && <tr><td className="empty-row" colSpan={8}>No Verified Real accounts are available yet. Only accounts confirmed by MetaApi qualify.</td></tr>}
+            {rows.map((trader, index) => <tr key={trader.id}><td><span className={`rank ${index < 3 ? `rank-${index + 1}` : ""}`}>{index + 1}</span></td><td><div className="person-cell"><span className="avatar">{trader.profilePicture ? <img src={trader.profilePicture} alt="" /> : trader.initials}</span><span><button className="profile-name-button" type="button" onClick={() => setSelectedTrader(trader)}>{trader.name}</button><small>{trader.country}</small></span></div></td><td><b>{trader.account}</b><small>{trader.platform} · Read-only</small></td><td className={`right ${trader.roi >= 0 ? "positive" : "negative"}`}>{trader.roi.toFixed(2)}%</td><td className="right">{trader.pnl == null ? "—" : `${trader.pnl.toLocaleString()} ${trader.currency ?? ""}`}</td><td className="right">{trader.drawdown == null ? "—" : `${trader.drawdown.toFixed(2)}%`}</td><td className="right">{trader.winRate == null ? "—" : `${trader.winRate.toFixed(2)}%`}</td><td className="right">{trader.balance == null ? "—" : `${trader.balance.toLocaleString()} ${trader.currency ?? ""}`}</td></tr>)}
+            {!rows.length && <tr><td className="empty-row" colSpan={8}>{data ? verifiedTraders.length ? "No verified accounts match your search and country filters." : "No Verified Real accounts are available yet. Only accounts confirmed by the provider qualify." : "Loading provider-verified accounts…"}</td></tr>}
           </tbody></table></div>
-          <div className="table-footer"><span>Showing {rows.length} of {data?.total ?? "—"} Verified Real accounts</span></div>
+          <div className="table-footer"><span>Showing {rows.length} of {verifiedTraders.length} Verified Real accounts</span><span>Metrics are provider-synchronized</span></div>
         </div>
       </section>
-    </section>
-    <section className="table-card demo-preview-card">
-      <div className="table-heading"><div><h2 className="public-leaderboard-title">Sample profiles · Demo only</h2><span className="status-tag">Not ranked</span></div><span className="sync-status">Example profiles</span></div>
-      <p className="demo-preview-note">These sample profiles are displayed for illustration only. They are separate from registered traders and have no verified trading performance.</p>
-      {demoError && <p className="notice error-notice">Could not load sample profiles: {demoError}</p>}
-      {demoData === null && !demoError ? <p className="notice">Loading sample profiles…</p> : demoData?.entries.length
-        ? <div className="table-scroll"><table className="leader-table"><thead><tr><th>Trader</th><th>Country</th><th>Platform</th><th>Account</th><th>Status</th></tr></thead><tbody>{demoData.entries.map((entry) => <tr key={entry.id}><td><b>{entry.name}</b><small>@{entry.username}</small></td><td>{entry.country}</td><td>{entry.platform}</td><td>{entry.account}</td><td><span className="demo-only-tag">DEMO ONLY</span></td></tr>)}</tbody></table></div>
-        : <p className="notice">No sample profiles are available.</p>}
     </section>
     {selectedTrader && <TraderProfileModal
       trader={selectedTrader}
