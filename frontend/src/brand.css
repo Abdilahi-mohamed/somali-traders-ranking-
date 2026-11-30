@@ -190,6 +190,23 @@ select:focus-visible {
   max-width: 700px;
 }
 
+.ranking-hero-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.ranking-hero-title-row > .brand-logo {
+  width: 180px;
+  height: 60px;
+  flex: 0 0 auto;
+}
+
+.ranking-hero-title-row > h1 {
+  flex: 1;
+}
+
 .ranking-hero .eyebrow {
   margin: 0 0 10px;
   color: var(--brand-pale);
@@ -523,6 +540,16 @@ select:focus-visible {
     flex-direction: column;
     gap: 20px;
     padding: 25px 22px;
+  }
+
+  .ranking-hero-title-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .ranking-hero-title-row > .brand-logo {
+    align-self: flex-end;
   }
 
   .ranking-hero-logo {

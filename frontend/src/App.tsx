@@ -177,7 +177,6 @@ function LoadError({ message }: { message: string }) {
 function Leaderboard() {
   const [leaderboardReload, setLeaderboardReload] = useState(0);
   const { data, error } = useApi<{ traders: Trader[]; total: number }>("/api/leaderboard", leaderboardReload);
-  const { data: demoData, error: demoError } = useApi<{ entries: DemoLeaderboardEntry[] }>("/api/leaderboard/demo");
   const [searchInput, setSearchInput] = useState("");
   const [query, setQuery] = useState("");
   const [country, setCountry] = useState("all");
@@ -212,7 +211,7 @@ function Leaderboard() {
     <section className="ranking-hero">
       <div className="ranking-hero-copy">
         <div className="ranking-hero-status"><span><i />Verified Real accounts only</span><span><Icon>lock</Icon>Read-only broker data</span></div>
-        <h1>Discover. Compare. <span>Rank.</span></h1>
+        <div className="ranking-hero-title-row"><h1>Discover. Compare. <span>Rank.</span></h1><BrandLogo /></div>
         <p>Explore provider-verified trading performance and compare eligible trader accounts. Performance metrics appear only when confirmed broker data is available.</p>
         <div className="ranking-hero-actions"><a className="button button-primary" href="#leaderboard-table"><Icon>leaderboard</Icon> Explore leaderboard</a><Link className="button button-light" to="/register"><Icon>person_add</Icon> Register as a trader</Link></div>
       </div>
@@ -243,14 +242,6 @@ function Leaderboard() {
           <div className="table-footer"><span>Showing {rows.length} of {verifiedTraders.length} Verified Real accounts</span><span>Metrics are provider-synchronized</span></div>
         </div>
       </section>
-    </section>
-    <section className="table-card demo-preview-card">
-      <div className="table-heading"><div><h2 className="public-leaderboard-title">Sample profiles · Demo only</h2><span className="status-tag">Not ranked</span></div><span className="sync-status">Example profiles</span></div>
-      <p className="demo-preview-note">These sample profiles are displayed for illustration only. They are separate from registered traders and have no verified trading performance.</p>
-      {demoError && <p className="notice error-notice">Could not load sample profiles: {demoError}</p>}
-      {demoData === null && !demoError ? <p className="notice">Loading sample profiles…</p> : demoData?.entries.length
-        ? <div className="table-scroll"><table className="leader-table"><thead><tr><th>Trader</th><th>Country</th><th>Platform</th><th>Account</th><th>Status</th></tr></thead><tbody>{demoData.entries.map((entry) => <tr key={entry.id}><td><b>{entry.name}</b><small>@{entry.username}</small></td><td>{entry.country}</td><td>{entry.platform}</td><td>{entry.account}</td><td><span className="demo-only-tag">DEMO ONLY</span></td></tr>)}</tbody></table></div>
-        : <p className="notice">No sample profiles are available.</p>}
     </section>
     {selectedTrader && <TraderProfileModal
       trader={selectedTrader}
