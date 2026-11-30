@@ -37,6 +37,15 @@ type DemoLeaderboardTrader = Trader & {
   };
 };
 
+type SelectedLeaderboardTrader = {
+  trader: Trader | DemoLeaderboardTrader;
+  rank: number;
+};
+
+type ThemeMode = "dark" | "light";
+
+const themeStorageKey = "somalitraders-theme";
+
 function demoPortrait(background: string, skin: string, hair: string, shirt: string) {
   const image = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" rx="48" fill="${background}"/><path d="M12 96c3-20 16-31 36-31s33 11 36 31" fill="${shirt}"/><path d="M31 40c0-15 7-24 18-24 13 0 19 9 19 24v10c0 14-8 23-19 23S31 64 31 50z" fill="${skin}"/><path d="M29 43c-3-18 6-31 20-31 15 0 24 11 21 29l-4-7c-8 0-17-4-22-10-3 7-8 12-15 15z" fill="${hair}"/><path d="M40 48h2m15 0h2" stroke="#382a28" stroke-width="3" stroke-linecap="round"/><path d="M44 59c3 2 7 2 10 0" fill="none" stroke="#8a5148" stroke-width="2" stroke-linecap="round"/></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(image)}`;
@@ -148,24 +157,45 @@ function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type"
   </span>;
 }
 
-function Header() {
+function ThemeToggle({ theme, onToggle }: { theme: ThemeMode; onToggle: () => void }) {
+  const nextTheme = theme === "dark" ? "light" : "dark";
+  return <button className="theme-toggle" type="button" aria-label={`Switch to ${nextTheme} mode`} aria-pressed={theme === "dark"} title={`Switch to ${nextTheme} mode`} onClick={onToggle}>
+    <Icon>{theme === "dark" ? "light_mode" : "dark_mode"}</Icon>
+  </button>;
+}
+
+function Header({ theme, onToggleTheme }: { theme: ThemeMode; onToggleTheme: () => void }) {
   return <header className="topbar">
     <Link className="brand" to="/"><BrandLogo /></Link>
     <nav className="topnav">
       <NavLink to="/">Leaderboard</NavLink>
       <NavLink to="/register">Register as trader</NavLink>
       <NavLink to="/dashboard">Trader portal</NavLink>
-      <NavLink to="/admin/login">Admin console</NavLink>
     </nav>
-    <div className="top-actions"><Link className="button button-primary small" to="/register">Register <Icon>arrow_forward</Icon></Link></div>
+    <div className="top-actions"><ThemeToggle theme={theme} onToggle={onToggleTheme} /><Link className="button button-primary small" to="/register">Register <Icon>arrow_forward</Icon></Link></div>
   </header>;
 }
 
 function App() {
   const location = useLocation();
+  const [theme, setTheme] = useState<ThemeMode>("dark");
+  const [themeLoaded, setThemeLoaded] = useState(false);
   const isDashboard = location.pathname === "/dashboard" || location.pathname.startsWith("/admin");
+  const isAdminRoute = location.pathname.startsWith("/admin");
   const isAdminConsole = location.pathname === "/admin";
-  return <>{isAdminConsole ? null : isDashboard ? <PortalHeader /> : <Header />}<Routes>
+  useEffect(() => {
+    const savedTheme = window.localStorage.getItem(themeStorageKey);
+    if (savedTheme === "light" || savedTheme === "dark") setTheme(savedTheme);
+    setThemeLoaded(true);
+  }, []);
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", isAdminRoute || theme === "dark");
+    if (themeLoaded && !isAdminRoute) window.localStorage.setItem(themeStorageKey, theme);
+  }, [isAdminRoute, theme, themeLoaded]);
+  const toggleTheme = () => setTheme((current) => current === "dark" ? "light" : "dark");
+  return <>{isAdminConsole ? null : isDashboard
+    ? <PortalHeader theme={theme} onToggleTheme={toggleTheme} showThemeToggle={!isAdminRoute} />
+    : <Header theme={theme} onToggleTheme={toggleTheme} />}<Routes>
     <Route path="/" element={<Leaderboard />} />
     <Route path="/register" element={<Register />} />
     <Route path="/dashboard" element={<TraderDashboard />} />
@@ -175,8 +205,8 @@ function App() {
   </Routes></>;
 }
 
-function PortalHeader() {
-  return <header className="portal-header"><Link className="brand" to="/"><BrandLogo /></Link><nav className="portal-nav"><NavLink to="/dashboard">Overview</NavLink><a href="#accounts">Trading accounts</a></nav><div className="top-actions"><span className="live-pill">Read-only account data</span><Link className="button button-light small" to="/">Public leaderboard</Link></div></header>;
+function PortalHeader({ theme, onToggleTheme, showThemeToggle }: { theme: ThemeMode; onToggleTheme: () => void; showThemeToggle: boolean }) {
+  return <header className="portal-header"><Link className="brand" to="/"><BrandLogo /></Link><nav className="portal-nav"><NavLink to="/dashboard">Overview</NavLink><a href="#accounts">Trading accounts</a></nav><div className="top-actions">{showThemeToggle && <ThemeToggle theme={theme} onToggle={onToggleTheme} />}<span className="live-pill">Read-only account data</span><Link className="button button-light small" to="/">Public leaderboard</Link></div></header>;
 }
 
 function useApi<T>(path: string, reload = 0) {
@@ -206,7 +236,8 @@ function Leaderboard() {
   const [searchInput, setSearchInput] = useState("");
   const [query, setQuery] = useState("");
   const [country, setCountry] = useState("all");
-  const [selectedTrader, setSelectedTrader] = useState<Trader | DemoLeaderboardTrader | null>(null);
+  const [selectedTrader, setSelectedTrader] = useState<SelectedLeaderboardTrader | null>(null);
+  const [manageSelectedTrader, setManageSelectedTrader] = useState(false);
   const [ownerProfile, setOwnerProfile] = useState<OwnerTraderProfile | null>(null);
   const [deletedTraderIds, setDeletedTraderIds] = useState<Record<string, boolean>>({});
   const [profileToken, setProfileToken] = useState("");
@@ -227,9 +258,9 @@ function Leaderboard() {
     return () => { active = false; };
   }, []);
   const verifiedTraders = (data?.traders ?? []).filter((trader) => !deletedTraderIds[trader.id]);
-  const countriesRepresented = new Set(verifiedTraders.map((trader) => trader.country)).size;
-  const positiveRoiCount = verifiedTraders.filter((trader) => trader.roi > 0).length;
-  const accountsWithPnl = verifiedTraders.filter((trader) => trader.pnl !== null).length;
+  const countriesRepresented = new Set([...verifiedTraders, ...demoLeaderboardTraders].map((trader) => trader.country.trim().toLocaleLowerCase()).filter(Boolean)).size;
+  const positiveRoiCount = verifiedTraders.filter((trader) => Number.isFinite(trader.roi) && trader.roi > 0).length;
+  const accountsWithPnl = verifiedTraders.filter((trader) => typeof trader.pnl === "number" && Number.isFinite(trader.pnl)).length;
   const matchesFilters = (trader: Trader) =>
     trader.name.toLowerCase().includes(query.toLowerCase()) &&
     (country === "all" || trader.country.toLowerCase() === country.toLowerCase());
@@ -245,10 +276,10 @@ function Leaderboard() {
         <div className="ranking-hero-actions"><a className="button button-primary" href="#leaderboard-table"><Icon>leaderboard</Icon> Explore leaderboard</a><Link className="button button-light" to="/register"><Icon>person_add</Icon> Register as a trader</Link></div>
       </div>
       <div className="leaderboard-metrics" aria-label="Verified leaderboard data">
-        <div><span>Verified accounts</span><b>{data ? verifiedTraders.length.toLocaleString() : "—"}</b><small>Provider-confirmed Real accounts</small></div>
-        <div><span>Countries represented</span><b>{data ? countriesRepresented.toLocaleString() : "—"}</b><small>From listed trader profiles</small></div>
-        <div><span>Positive ROI accounts</span><b>{data ? positiveRoiCount.toLocaleString() : "—"}</b><small>Based on current verified data</small></div>
-        <div><span>Accounts with P&amp;L</span><b>{data ? accountsWithPnl.toLocaleString() : "—"}</b><small>Provider-reported values</small></div>
+        <div><span>Verified accounts</span><b>{verifiedTraders.length.toLocaleString()}</b><small>Provider-confirmed Real accounts</small></div>
+        <div><span>Countries represented</span><b>{countriesRepresented.toLocaleString()}</b><small>From listed trader profiles</small></div>
+        <div><span>Positive ROI accounts</span><b>{positiveRoiCount.toLocaleString()}</b><small>Based on current verified data</small></div>
+        <div><span>Accounts with P&amp;L</span><b>{accountsWithPnl.toLocaleString()}</b><small>Provider-reported values</small></div>
       </div>
     </section>
     {error && <LoadError message={error} />}
@@ -270,7 +301,7 @@ function Leaderboard() {
               const demoDetails = demoLeaderboardTraders.find((demoTrader) => demoTrader.id === trader.id)?.demo;
               const isDemo = Boolean(demoDetails);
               const rank = demoDetails ? demoDetails.position : matchingVerifiedTraders.indexOf(trader) + 1;
-              return <tr key={trader.id}><td><span className={`rank ${rank <= 3 ? `rank-${rank}` : ""}`}>{rank}</span></td><td><div className="person-cell"><span className="avatar">{trader.profilePicture ? <img src={trader.profilePicture} alt="" /> : trader.initials}</span><span><span className="profile-name-line"><button className="profile-name-button" type="button" onClick={() => setSelectedTrader(trader)}>{trader.name}</button>{isDemo && <b className="demo-label">DEMO</b>}</span><small>{trader.country}{isDemo ? ` · Demo rank ${rank}` : ""}</small>{demoDetails && <small>{demoDetails.totalTrades.toLocaleString()} trades · {demoDetails.tradingPeriod}</small>}</span></div></td><td><b>{trader.account}</b><small>{trader.platform}{isDemo ? "" : " · Read-only"}</small></td><td className={`right ${trader.roi >= 0 ? "positive" : "negative"}`}>{trader.roi.toFixed(2)}%</td><td className="right">{trader.pnl == null ? "—" : `${trader.pnl.toLocaleString()} ${trader.currency ?? ""}`}</td><td className="right">{trader.drawdown == null ? "—" : `${trader.drawdown.toFixed(2)}%`}</td><td className="right">{trader.winRate == null ? "—" : `${trader.winRate.toFixed(2)}%`}</td><td className="right">{trader.balance == null ? "—" : `${trader.balance.toLocaleString()} ${trader.currency ?? ""}`}</td></tr>;
+              return <tr key={trader.id} onClick={() => setSelectedTrader({ trader, rank })}><td><span className={`rank ${rank <= 3 ? `rank-${rank}` : ""}`}>{rank}</span></td><td><div className="person-cell"><span className="avatar">{trader.profilePicture ? <img src={trader.profilePicture} alt="" /> : trader.initials}</span><span><span className="profile-name-line"><button className="profile-name-button" type="button">{trader.name}</button>{isDemo && <b className="demo-label">DEMO</b>}</span><small>{trader.country}{isDemo ? ` · Demo rank ${rank}` : ""}</small>{demoDetails && <small>{demoDetails.totalTrades.toLocaleString()} trades · {demoDetails.tradingPeriod}</small>}</span></div></td><td><b>{trader.account}</b><small>{trader.platform}{isDemo ? "" : " · Read-only"}</small></td><td className={`right ${trader.roi >= 0 ? "positive" : "negative"}`}>{trader.roi.toFixed(2)}%</td><td className="right">{trader.pnl == null ? "—" : `${trader.pnl.toLocaleString()} ${trader.currency ?? ""}`}</td><td className="right">{trader.drawdown == null ? "—" : `${trader.drawdown.toFixed(2)}%`}</td><td className="right">{trader.winRate == null ? "—" : `${trader.winRate.toFixed(2)}%`}</td><td className="right">{trader.balance == null ? "—" : `${trader.balance.toLocaleString()} ${trader.currency ?? ""}`}</td></tr>;
             })}
             {!rows.length && <tr><td className="empty-row" colSpan={8}>No profiles match your search and country filters.</td></tr>}
           </tbody></table></div>
@@ -278,28 +309,233 @@ function Leaderboard() {
         </div>
       </section>
     </section>
-    {selectedTrader && <TraderProfileModal
-      trader={selectedTrader}
-      ownerProfile={ownerProfile}
-      accessToken={profileToken}
-      onClose={() => setSelectedTrader(null)}
-      onUpdated={(profile) => {
-        setOwnerProfile(profile);
-        setSelectedTrader((current) => current ? { ...current, username: profile.username, name: profile.username, country: profile.country, profilePicture: profile.profilePicture } : null);
-        setLeaderboardReload((current) => current + 1);
-      }}
-      onDeleted={() => {
-        setDeletedTraderIds((current) => ({ ...current, [selectedTrader.id]: true }));
-        sessionStorage.removeItem("traderAccessToken");
-        sessionStorage.removeItem("traderRefreshToken");
-        setProfileToken("");
-        setOwnerProfile(null);
-        setSelectedTrader(null);
-        setLeaderboardReload((current) => current + 1);
-      }}
-    />}
+    {selectedTrader && (manageSelectedTrader
+      ? <TraderProfileModal
+        trader={selectedTrader.trader}
+        ownerProfile={ownerProfile}
+        accessToken={profileToken}
+        onClose={() => { setSelectedTrader(null); setManageSelectedTrader(false); }}
+        onUpdated={(profile) => {
+          setOwnerProfile(profile);
+          setSelectedTrader((current) => current ? { ...current, trader: { ...current.trader, username: profile.username, name: profile.username, country: profile.country, profilePicture: profile.profilePicture } } : null);
+          setLeaderboardReload((current) => current + 1);
+        }}
+        onDeleted={() => {
+          setDeletedTraderIds((current) => ({ ...current, [selectedTrader.trader.id]: true }));
+          sessionStorage.removeItem("traderAccessToken");
+          sessionStorage.removeItem("traderRefreshToken");
+          setProfileToken("");
+          setOwnerProfile(null);
+          setSelectedTrader(null);
+          setManageSelectedTrader(false);
+          setLeaderboardReload((current) => current + 1);
+        }}
+      />
+      : <TraderProfileDrawer
+        selected={selectedTrader}
+        ownerProfile={ownerProfile}
+        accessToken={profileToken}
+        onClose={() => { setSelectedTrader(null); setManageSelectedTrader(false); }}
+        onManageProfile={() => setManageSelectedTrader(true)}
+      />)}
     <footer className="footer"><span>© 2026 SomaliTraders Rank</span><span>Provider-synchronized metrics · Not financial advice</span><Link to="/dashboard">Trader portal</Link></footer>
   </main>;
+}
+
+const demoPerformanceMonths = ["Nov '24", "Dec '24", "Jan '25", "Feb '25", "Mar '25", "Apr '25", "May '25", "Jun '25", "Jul '25", "Aug '25", "Sep '25", "Oct '25"];
+
+function demoPerformanceHistory(trader: DemoLeaderboardTrader) {
+  const totalPnl = trader.pnl ?? 0;
+  const drawdownMonth = -Math.max(50, Math.round(totalPnl * 0.045));
+  const profitToAllocate = totalPnl - drawdownMonth;
+  const profitMonths = demoPerformanceMonths.map((_, index) => index).filter((index) => index !== 9);
+  const weights = profitMonths.map((index) => 1 + ((index + trader.demo.position * 3) % 5) * 0.16);
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+  let allocatedProfit = 0;
+  const monthlyPnl = demoPerformanceMonths.map((_, index) => {
+    if (index === 9) return drawdownMonth;
+    const profitIndex = profitMonths.indexOf(index);
+    if (profitIndex === profitMonths.length - 1) return profitToAllocate - allocatedProfit;
+    const amount = Math.round(profitToAllocate * weights[profitIndex] / totalWeight);
+    allocatedProfit += amount;
+    return amount;
+  });
+  let balance = (trader.balance ?? 0) - totalPnl;
+  return demoPerformanceMonths.map((month, index) => {
+    balance += monthlyPnl[index];
+    return { month, pnl: monthlyPnl[index], balance };
+  });
+}
+
+function demoRecentTrades(trader: DemoLeaderboardTrader) {
+  const symbols = ["EUR/USD", "XAU/USD", "GBP/JPY", "USD/JPY", "AUD/USD"];
+  return symbols.map((symbol, index) => {
+    const won = (trader.demo.position * 19 + index * 23) % 100 < (trader.winRate ?? 0);
+    const amount = Math.round(Math.max(45, (trader.pnl ?? 0) * (0.004 + index * 0.001)));
+    return {
+      symbol,
+      side: index % 2 === 0 ? "Buy" : "Sell",
+      date: `Oct ${28 - index * 3}, 2025`,
+      pnl: won ? amount : -amount,
+      won
+    };
+  });
+}
+
+function drawerMoney(value: number, currency: string | null) {
+  const sign = value < 0 ? "−" : "+";
+  return `${sign}${Math.abs(value).toLocaleString()} ${currency ?? "USD"}`;
+}
+
+function TraderProfileDrawer({
+  selected,
+  ownerProfile,
+  accessToken,
+  onClose,
+  onManageProfile
+}: {
+  selected: SelectedLeaderboardTrader;
+  ownerProfile: OwnerTraderProfile | null;
+  accessToken: string;
+  onClose: () => void;
+  onManageProfile: () => void;
+}) {
+  const { trader, rank } = selected;
+  const demo = demoLeaderboardTraders.find((entry) => entry.id === trader.id);
+  const isDemo = Boolean(demo);
+  const isOwner = Boolean(!isDemo && accessToken && ownerProfile && ownerProfile.username.toLowerCase() === trader.username.toLowerCase());
+  const [range, setRange] = useState<3 | 6 | 12>(6);
+  const [hoveredMonth, setHoveredMonth] = useState("");
+  const [selectedMonth, setSelectedMonth] = useState("");
+  const history = demo ? demoPerformanceHistory(demo) : [];
+  const visibleHistory = history.slice(-range);
+  const activePoint = visibleHistory.find((point) => point.month === hoveredMonth) ?? visibleHistory[visibleHistory.length - 1];
+  const recentTrades = demo ? demoRecentTrades(demo) : [];
+  const wins = demo ? Math.round(demo.demo.totalTrades * (demo.winRate ?? 0) / 100) : null;
+  const losses = demo && wins !== null ? demo.demo.totalTrades - wins : null;
+  const maxBalance = Math.max(...visibleHistory.map((point) => point.balance), 1);
+  const minBalance = visibleHistory.length ? Math.min(...visibleHistory.map((point) => point.balance)) : 0;
+  const balanceRange = Math.max(1, maxBalance - minBalance);
+  const chartPoints = visibleHistory.map((point, index) => ({
+    ...point,
+    x: visibleHistory.length === 1 ? 180 : 28 + index * (304 / (visibleHistory.length - 1)),
+    y: 112 - ((point.balance - minBalance) / balanceRange) * 82
+  }));
+  const linePath = chartPoints.map((point, index) => `${index ? "L" : "M"} ${point.x} ${point.y}`).join(" ");
+  const areaPath = chartPoints.length ? `${linePath} L ${chartPoints[chartPoints.length - 1].x} 122 L ${chartPoints[0].x} 122 Z` : "";
+  const monthlySummary = history.slice(-6);
+  const monthlyMax = Math.max(...monthlySummary.map((point) => Math.abs(point.pnl)), 1);
+  const selectedMonthlyPoint = monthlySummary.find((point) => point.month === selectedMonth) ?? monthlySummary[monthlySummary.length - 1];
+  const winRate = trader.winRate ?? 0;
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [onClose]);
+
+  useEffect(() => {
+    setRange(6);
+    setHoveredMonth("");
+    setSelectedMonth("");
+  }, [trader.id]);
+
+  return <div className="trader-drawer-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <aside className="trader-drawer" role="dialog" aria-modal="true" aria-labelledby="trader-drawer-title">
+      <header className="trader-drawer-header">
+        <div className="trader-drawer-heading">
+          <span className="trader-drawer-avatar">{trader.profilePicture ? <img src={trader.profilePicture} alt="" /> : trader.initials}</span>
+          <div className="trader-drawer-name">
+            <h2 id="trader-drawer-title">{trader.name}</h2>
+            <p>{trader.country} <span aria-hidden="true">·</span> {trader.account}</p>
+          </div>
+        </div>
+        <button className="trader-drawer-close" type="button" aria-label="Close trader profile" autoFocus onClick={onClose}>×</button>
+      </header>
+      <div className="trader-drawer-content">
+        <div className="trader-drawer-status-row">
+          <span className={`trader-drawer-verification ${isDemo ? "is-demo" : ""}`}><i />{isDemo ? "DEMO · Not provider verified" : "Provider verified · Real account"}</span>
+          <span className="trader-drawer-rank">#{demo?.demo.position ?? rank} {isDemo ? "DEMO rank" : "rank"}</span>
+        </div>
+        <div className="trader-drawer-account-line"><span>{isDemo ? "DEMO account" : "Real account"}</span><b>{trader.platform} · Forex</b></div>
+
+        <section className="trader-drawer-section">
+          <div className="trader-drawer-section-heading"><div><span className="trader-drawer-kicker">Performance</span><h3>Trading statistics</h3></div><span className="trader-drawer-period">{demo?.demo.tradingPeriod ?? "Latest available"}</span></div>
+          <div className="trader-drawer-stat-grid">
+            <div><small>Account balance</small><b>{trader.balance == null ? "Private" : `${trader.balance.toLocaleString()} ${trader.currency ?? "USD"}`}</b></div>
+            <div><small>Total profit / loss</small><b className={(trader.pnl ?? 0) >= 0 ? "drawer-positive" : "drawer-negative"}>{trader.pnl == null ? "—" : drawerMoney(trader.pnl, trader.currency)}</b></div>
+            <div><small>Total ROI</small><b className={trader.roi >= 0 ? "drawer-positive" : "drawer-negative"}>{trader.roi.toFixed(2)}%</b></div>
+            <div><small>Win rate</small><b>{trader.winRate == null ? "—" : `${trader.winRate.toFixed(1)}%`}</b></div>
+            <div><small>Maximum drawdown</small><b>{trader.drawdown == null ? "—" : `${trader.drawdown.toFixed(1)}%`}</b></div>
+            <div><small>Total trades</small><b>{demo ? demo.demo.totalTrades.toLocaleString() : "Not provided"}</b></div>
+          </div>
+        </section>
+
+        {demo ? <>
+          <section className="trader-drawer-section">
+            <div className="trader-drawer-section-heading">
+              <div><span className="trader-drawer-kicker">Account balance</span><h3>Trading performance</h3></div>
+              <div className="trader-drawer-ranges">{([3, 6, 12] as const).map((months) => <button key={months} type="button" className={range === months ? "active" : ""} aria-pressed={range === months} onClick={() => { setRange(months); setHoveredMonth(""); }}>{months}M</button>)}</div>
+            </div>
+            <div className="trader-drawer-chart-card">
+              <div className="trader-drawer-chart-highlight"><span>{activePoint?.month ?? "Latest"}</span><b>{activePoint ? `${activePoint.balance.toLocaleString()} ${trader.currency ?? "USD"}` : "—"}</b></div>
+              <svg className="trader-drawer-line-chart" viewBox="0 0 360 150" role="img" aria-label={`${trader.name} demo account balance over ${range} months`}>
+                <defs><linearGradient id={`drawer-gradient-${trader.id}`} x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#5de6ff" stopOpacity=".3" /><stop offset="100%" stopColor="#6d4aff" stopOpacity="0" /></linearGradient></defs>
+                {[30, 71, 112].map((y) => <line key={y} x1="24" x2="336" y1={y} y2={y} className="trader-drawer-gridline" />)}
+                <path d={areaPath} fill={`url(#drawer-gradient-${trader.id})`} />
+                <path d={linePath} className="trader-drawer-line" />
+                {chartPoints.map((point) => <g key={point.month} onMouseEnter={() => setHoveredMonth(point.month)} onFocus={() => setHoveredMonth(point.month)} tabIndex={0} aria-label={`${point.month}: ${point.balance.toLocaleString()} ${trader.currency ?? "USD"}`}>
+                  <circle cx={point.x} cy={point.y} r={hoveredMonth === point.month || (!hoveredMonth && point.month === chartPoints[chartPoints.length - 1]?.month) ? 5 : 3.5} className="trader-drawer-point" />
+                </g>)}
+                {chartPoints.map((point) => <text key={`label-${point.month}`} x={point.x} y="143" textAnchor="middle" className="trader-drawer-axis-label">{point.month.slice(0, 3)}</text>)}
+              </svg>
+              <p className="trader-drawer-chart-caption">Illustrative DEMO account growth · hover over a point for the balance</p>
+            </div>
+          </section>
+
+          <section className="trader-drawer-section">
+            <div className="trader-drawer-section-heading"><div><span className="trader-drawer-kicker">Trade outcomes</span><h3>Win / loss statistics</h3></div><b className="trader-drawer-win-rate">{winRate.toFixed(1)}% win</b></div>
+            <div className="trader-drawer-outcome-bar" role="img" aria-label={`${wins?.toLocaleString()} wins and ${losses?.toLocaleString()} losses`}><span style={{ width: `${winRate}%` }} /><i /></div>
+            <div className="trader-drawer-outcome-legend"><span><i className="win-dot" />{wins?.toLocaleString()} wins</span><span><i className="loss-dot" />{losses?.toLocaleString()} losses</span></div>
+          </section>
+
+          <section className="trader-drawer-section">
+            <div className="trader-drawer-section-heading"><div><span className="trader-drawer-kicker">Monthly profit / loss</span><h3>Recent performance</h3></div></div>
+            <div className="trader-drawer-monthly-chart">
+              {monthlySummary.map((point) => <button key={point.month} type="button" className={selectedMonthlyPoint?.month === point.month ? "selected" : ""} aria-label={`${point.month}: ${drawerMoney(point.pnl, trader.currency)}`} onClick={() => setSelectedMonth(point.month)}>
+                <span className="trader-drawer-bar-track"><i className={point.pnl < 0 ? "negative" : ""} style={{ height: `${Math.max(7, Math.abs(point.pnl) / monthlyMax * 100)}%` }} /></span>
+                <small>{point.month}</small>
+              </button>)}
+            </div>
+            <p className="trader-drawer-selected-month">{selectedMonthlyPoint?.month ?? "Monthly result"} <b>{selectedMonthlyPoint ? drawerMoney(selectedMonthlyPoint.pnl, trader.currency) : "—"}</b></p>
+            <div className="trader-drawer-month-summary">{monthlySummary.map((point) => <div key={`summary-${point.month}`}><small>{point.month}</small><b className={point.pnl < 0 ? "drawer-negative" : "drawer-positive"}>{drawerMoney(point.pnl, trader.currency)}</b></div>)}</div>
+          </section>
+
+          <section className="trader-drawer-section">
+            <div className="trader-drawer-section-heading"><div><span className="trader-drawer-kicker">Recent activity</span><h3>Trading history</h3></div><span className="trader-drawer-history-period">{demo.demo.tradingPeriod}</span></div>
+            <div className="trader-drawer-trade-list">{recentTrades.map((trade) => <div className="trader-drawer-trade" key={`${trade.date}-${trade.symbol}`}>
+              <span className="trader-drawer-trade-icon">{trade.won ? "↗" : "↘"}</span>
+              <span className="trader-drawer-trade-main"><b>{trade.symbol}</b><small>{trade.side} · {trade.date}</small></span>
+              <b className={trade.pnl >= 0 ? "drawer-positive" : "drawer-negative"}>{drawerMoney(trade.pnl, trader.currency)}</b>
+            </div>)}</div>
+            <p className="trader-drawer-disclaimer">Illustrative sample activity only. This DEMO history is not broker-verified.</p>
+          </section>
+        </> : <section className="trader-drawer-section trader-drawer-unavailable">
+          <span className="trader-drawer-kicker">Performance history</span>
+          <h3>History not available</h3>
+          <p>Historical chart and trade-level data are not included in the public leaderboard feed for this provider-verified account.</p>
+        </section>}
+        {isOwner && <button className="trader-drawer-manage" type="button" onClick={onManageProfile}>Manage your profile</button>}
+      </div>
+    </aside>
+  </div>;
 }
 
 function TraderProfileModal({
