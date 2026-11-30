@@ -112,7 +112,7 @@ function Icon({ children }: { children: string }) {
 }
 
 function BrandLogo() {
-  return <span className="brand-logo"><img src="/somtraders-logo.png" width={300} height={100} alt="SOMTRADERS Forex & Commodities" /></span>;
+  return <span className="brand-logo"><img src="/somtraders-logo.png" width={300} height={100} alt="SomaliTraders Rank logo" /></span>;
 }
 
 function connectionStatusLabel(status: string) {
@@ -181,7 +181,6 @@ function App() {
   const [theme, setTheme] = useState<ThemeMode>("dark");
   const [themeLoaded, setThemeLoaded] = useState(false);
   const isDashboard = location.pathname === "/dashboard" || location.pathname.startsWith("/admin");
-  const isAdminRoute = location.pathname.startsWith("/admin");
   const isAdminConsole = location.pathname === "/admin";
   useEffect(() => {
     const savedTheme = window.localStorage.getItem(themeStorageKey);
@@ -189,24 +188,25 @@ function App() {
     setThemeLoaded(true);
   }, []);
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", isAdminRoute || theme === "dark");
-    if (themeLoaded && !isAdminRoute) window.localStorage.setItem(themeStorageKey, theme);
-  }, [isAdminRoute, theme, themeLoaded]);
+    if (!themeLoaded) return;
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    window.localStorage.setItem(themeStorageKey, theme);
+  }, [theme, themeLoaded]);
   const toggleTheme = () => setTheme((current) => current === "dark" ? "light" : "dark");
   return <>{isAdminConsole ? null : isDashboard
-    ? <PortalHeader theme={theme} onToggleTheme={toggleTheme} showThemeToggle={!isAdminRoute} />
+    ? <PortalHeader theme={theme} onToggleTheme={toggleTheme} />
     : <Header theme={theme} onToggleTheme={toggleTheme} />}<Routes>
     <Route path="/" element={<Leaderboard />} />
     <Route path="/register" element={<Register />} />
     <Route path="/dashboard" element={<TraderDashboard />} />
     <Route path="/admin/login" element={<AdminLogin />} />
-    <Route path="/admin" element={<AdminGate />} />
+    <Route path="/admin" element={<AdminGate theme={theme} onToggleTheme={toggleTheme} />} />
     <Route path="*" element={<Leaderboard />} />
   </Routes></>;
 }
 
-function PortalHeader({ theme, onToggleTheme, showThemeToggle }: { theme: ThemeMode; onToggleTheme: () => void; showThemeToggle: boolean }) {
-  return <header className="portal-header"><Link className="brand" to="/"><BrandLogo /></Link><nav className="portal-nav"><NavLink to="/dashboard">Overview</NavLink><a href="#accounts">Trading accounts</a></nav><div className="top-actions">{showThemeToggle && <ThemeToggle theme={theme} onToggle={onToggleTheme} />}<span className="live-pill">Read-only account data</span><Link className="button button-light small" to="/">Public leaderboard</Link></div></header>;
+function PortalHeader({ theme, onToggleTheme }: { theme: ThemeMode; onToggleTheme: () => void }) {
+  return <header className="portal-header"><Link className="brand" to="/"><BrandLogo /></Link><nav className="portal-nav"><NavLink to="/dashboard">Overview</NavLink><a href="#accounts">Trading accounts</a></nav><div className="top-actions"><ThemeToggle theme={theme} onToggle={onToggleTheme} /><span className="live-pill">Read-only account data</span><Link className="button button-light small" to="/">Public leaderboard</Link></div></header>;
 }
 
 function useApi<T>(path: string, reload = 0) {
@@ -271,7 +271,7 @@ function Leaderboard() {
     <section className="ranking-hero">
       <div className="ranking-hero-copy">
         <div className="ranking-hero-status"><span><i />Verified Real accounts only</span><span><Icon>lock</Icon>Read-only broker data</span></div>
-        <div className="ranking-hero-title-row"><h1>Discover. Compare. <span>Rank.</span></h1><BrandLogo /></div>
+        <div className="ranking-hero-title-row"><h1>SomaliTraders <span>Rank</span></h1><BrandLogo /></div>
         <p>Explore provider-verified trading performance and compare eligible trader accounts. Performance metrics appear only when confirmed broker data is available.</p>
         <div className="ranking-hero-actions"><a className="button button-primary" href="#leaderboard-table"><Icon>leaderboard</Icon> Explore leaderboard</a><Link className="button button-light" to="/register"><Icon>person_add</Icon> Register as a trader</Link></div>
       </div>
@@ -1299,7 +1299,7 @@ type AdminTrader = {
   email: string;
 };
 
-function AdminConsole() {
+function AdminConsole({ theme, onToggleTheme }: { theme: ThemeMode; onToggleTheme: () => void }) {
   const navigate = useNavigate();
   const [reload, setReload] = useState(0);
   const { data, error } = useApi<{
@@ -1381,7 +1381,7 @@ function AdminConsole() {
     <div className="admin-workspace">
       <header className="admin-console-header">
         <div><b>Executive overview</b><span>Protected trader records · Provider-sourced data</span></div>
-        <Link className="button button-light small" to="/">Public leaderboard <Icon>open_in_new</Icon></Link>
+        <nav className="top-actions"><ThemeToggle theme={theme} onToggle={onToggleTheme} /><Link className="button button-light small" to="/">Public leaderboard <Icon>open_in_new</Icon></Link></nav>
       </header>
       <main className="portal-page admin-page admin-dashboard">
         {error && <LoadError message={error} />}
@@ -1453,7 +1453,7 @@ function AdminConsole() {
   </div>;
 }
 
-function AdminGate() {
+function AdminGate({ theme, onToggleTheme }: { theme: ThemeMode; onToggleTheme: () => void }) {
   const [authorized, setAuthorized] = useState(false);
   const [checking, setChecking] = useState(true);
 
@@ -1476,7 +1476,7 @@ function AdminGate() {
   }, []);
 
   if (checking) return <main className="portal-page"><p className="subtle">Checking administrator access…</p></main>;
-  return authorized ? <AdminConsole /> : <Navigate to="/admin/login" replace />;
+  return authorized ? <AdminConsole theme={theme} onToggleTheme={onToggleTheme} /> : <Navigate to="/admin/login" replace />;
 }
 
 function AdminLogin() {
