@@ -1,10 +1,11 @@
 import mongoose, {
   type Connection,
-  type FilterQuery,
   type Model,
   type UpdateQuery,
 } from "mongoose";
 import type { EncryptedTradingCredential } from "./tradingCredentials.js";
+
+type FilterQuery<T> = NonNullable<Parameters<Model<T>["countDocuments"]>[0]>;
 
 export interface TraderProfileDocument {
   user_id: string;
