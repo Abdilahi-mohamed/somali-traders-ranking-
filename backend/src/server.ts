@@ -16,6 +16,7 @@ import { addOwnedTradingAccount, connectOwnedTradingAccount, disconnectOwnedTrad
 import { z } from "zod";
 
 const app = express();
+if (process.env.RENDER === "true") app.set("trust proxy", 1);
 const adminCookieName = "st_admin_session";
 const adminCookieOptions = {
   httpOnly: true,
